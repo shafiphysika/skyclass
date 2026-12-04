@@ -349,9 +349,201 @@
       <text x="188" y="100" text-anchor="end" dominant-baseline="middle" font-size="${fs}" transform="rotate(${(i + .5) * a - 90} 100 100)">${esc(s.name.slice(0, 14))}</text>`).join('');
     return `<div class="wheelwrap"><i class="pointer"></i><svg id="wheel" class="wheel" viewBox="0 0 200 200" style="transform:rotate(${wheelRot}deg)" data-act="spin" role="img" aria-label="Name wheel">${seg}<circle cx="100" cy="100" r="12" fill="#fff" stroke="#1b2a5c" stroke-width="3"/></svg></div>`;
   }
+  const STORY_GAMES = [
+  {
+    "title": "The River of Friendship",
+    "icon": "🦁",
+    "games": [
+      {
+        "title": "River Detectives",
+        "url": "https://river-friendship-ipad-adventures.physica-nchu.chatgpt.site/?game=reading",
+        "detail": "Read and choose."
+      },
+      {
+        "title": "Forest Voices",
+        "url": "https://river-friendship-ipad-adventures.physica-nchu.chatgpt.site/?game=listening",
+        "detail": "Use headphones. Listen and choose."
+      },
+      {
+        "title": "Rescue Words",
+        "url": "https://river-friendship-ipad-adventures.physica-nchu.chatgpt.site/?game=writing",
+        "detail": "Write your answer."
+      },
+      {
+        "title": "Forest Friends",
+        "url": "https://river-friendship-ipad-adventures.physica-nchu.chatgpt.site/?game=speaking",
+        "detail": "Talk with a partner."
+      },
+      {
+        "title": "Rescue Timeline",
+        "url": "https://river-friendship-ipad-adventures.physica-nchu.chatgpt.site/?game=sequence",
+        "detail": "Put the story in order."
+      },
+      {
+        "title": "Word Pairs",
+        "url": "https://river-friendship-ipad-adventures.physica-nchu.chatgpt.site/?game=vocabulary",
+        "detail": "Match the words."
+      },
+      {
+        "title": "Rescue Mission",
+        "url": "https://river-friendship-ipad-adventures.physica-nchu.chatgpt.site/?game=mission",
+        "detail": "Make kind choices."
+      },
+      {
+        "title": "Forest Challenge",
+        "url": "https://river-friendship-ipad-adventures.physica-nchu.chatgpt.site/?game=team",
+        "detail": "Play with your team."
+      },
+      {
+        "title": "Kahoot · Story Quiz",
+        "url": "https://kahoot.it/challenge/05834218",
+        "detail": "Choose a nickname. Play!",
+        "until": "2026-12-30T12:00:00+08:00",
+        "date": "Dec 30, 2026"
+      },
+      {
+        "title": "Blooket · Solo Adventure",
+        "url": "https://play.blooket.com/solo?id=6b0fc82305516393443b6bfa",
+        "detail": "Choose a mode. Play solo."
+      },
+      {
+        "title": "Wordwall · Word Match",
+        "url": "https://wordwall.net/resource/125254997/the-river-of-friendship-forest-word-match",
+        "detail": "Match words and meanings."
+      },
+      {
+        "title": "LearningApps · Missing Words",
+        "url": "https://learningapps.org/watch?v=pwg4fbpnv26",
+        "detail": "Choose the missing words."
+      },
+      {
+        "title": "Educaplay · Froggy Jumps",
+        "url": "https://www.educaplay.com/learning-resources/31754731-the_river_of_friendship_teamwork_jumps.html",
+        "detail": "Choose an answer. Help Froggy!"
+      },
+      {
+        "title": "Wayground · Story Challenge",
+        "url": "https://wayground.com/join?gc=17344075",
+        "detail": "Enter a nickname. Start!",
+        "until": "2026-12-15T15:30:00+08:00",
+        "date": "Dec 15, 2026"
+      },
+      {
+        "title": "Baamboozle · Team Talk",
+        "url": "https://www.baamboozle.com/game/5129471",
+        "detail": "Play Study on your iPad, or join your teacher for a team game."
+      },
+      {
+        "title": "Gimkit · Story Quest",
+        "url": "https://www.gimkit.com/practice/6b1027ee0526af2e8b957d8c",
+        "detail": "Tap Practice. Choose an answer."
+      }
+    ]
+  },
+  {
+    "title": "The Gift of Words",
+    "icon": "🎁",
+    "games": [
+      {
+        "title": "Word Detectives",
+        "url": "https://gift-of-words-ipad-adventures.physica-nchu.chatgpt.site/?game=reading",
+        "detail": "Read and choose."
+      },
+      {
+        "title": "Listen for Kindness",
+        "url": "https://gift-of-words-ipad-adventures.physica-nchu.chatgpt.site/?game=listening",
+        "detail": "Use headphones. Listen and choose."
+      },
+      {
+        "title": "Word Gifts",
+        "url": "https://gift-of-words-ipad-adventures.physica-nchu.chatgpt.site/?game=writing",
+        "detail": "Write your answer."
+      },
+      {
+        "title": "Share Kind Words",
+        "url": "https://gift-of-words-ipad-adventures.physica-nchu.chatgpt.site/?game=speaking",
+        "detail": "Talk with a partner."
+      },
+      {
+        "title": "Jerome Journey",
+        "url": "https://gift-of-words-ipad-adventures.physica-nchu.chatgpt.site/?game=sequence",
+        "detail": "Put the story in order."
+      },
+      {
+        "title": "Word Pairs",
+        "url": "https://gift-of-words-ipad-adventures.physica-nchu.chatgpt.site/?game=vocabulary",
+        "detail": "Match the words."
+      },
+      {
+        "title": "Kindness Mission",
+        "url": "https://gift-of-words-ipad-adventures.physica-nchu.chatgpt.site/?game=mission",
+        "detail": "Make kind choices."
+      },
+      {
+        "title": "Holiday Team Challenge",
+        "url": "https://gift-of-words-ipad-adventures.physica-nchu.chatgpt.site/?game=team",
+        "detail": "Play with your team."
+      },
+      {
+        "title": "Kahoot · Story Quiz",
+        "url": "https://kahoot.it/challenge/06446365",
+        "detail": "Choose a nickname. Play!",
+        "until": "2026-12-30T12:00:00+08:00",
+        "date": "Dec 30, 2026"
+      },
+      {
+        "title": "Blooket · Solo Adventure",
+        "url": "https://play.blooket.com/solo?id=6b0fc4b48a5216aa5f8a0558",
+        "detail": "Choose a mode. Play solo."
+      },
+      {
+        "title": "Wordwall · Word Match",
+        "url": "https://wordwall.net/resource/125254675/the-gift-of-words-word-meanings",
+        "detail": "Match words and meanings."
+      },
+      {
+        "title": "LearningApps · Missing Words",
+        "url": "https://learningapps.org/watch?v=pnsnnjsmj26",
+        "detail": "Choose the missing words."
+      },
+      {
+        "title": "Educaplay · Froggy Jumps",
+        "url": "https://www.educaplay.com/learning-resources/31751707-the_gift_of_words_kindness_jumps.html",
+        "detail": "Choose an answer. Help Froggy!"
+      },
+      {
+        "title": "Wayground · Story Challenge",
+        "url": "https://wayground.com/join?gc=21374539",
+        "detail": "Enter a nickname. Start!",
+        "until": "2026-12-15T15:18:00+08:00",
+        "date": "Dec 15, 2026"
+      },
+      {
+        "title": "Baamboozle · Team Talk",
+        "url": "https://www.baamboozle.com/game/5129453",
+        "detail": "Play Study on your iPad, or join your teacher for a team game."
+      },
+      {
+        "title": "Gimkit · Story Quest",
+        "url": "https://www.gimkit.com/practice/6b10274d3a31c96ee618a229",
+        "detail": "Tap Practice. Choose an answer."
+      }
+    ]
+  }
+];
+  function storyGamesHTML() {
+    return `<h2 class="h">Story adventures</h2><p class="lead">Choose a story, then tap a game. It opens in a new tab. Use headphones for listening.</p>
+      ${STORY_GAMES.map(story => `<section class="sitegroup" aria-label="${esc(story.title)}"><h3>${story.icon} ${esc(story.title)}</h3><div class="sites">
+        ${story.games.map(game => {
+          const expired = game.until && Date.now() >= Date.parse(game.until);
+          const description = `${game.detail}${game.date ? ` Open until ${game.date} (Taipei).` : ''}`;
+          return expired ? `<div class="site"><b>${esc(game.title)}</b><small>Assignment closed. Ask your teacher for a new link.</small></div>`
+            : `<a class="site" href="${esc(game.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(story.title + ': ' + game.title)}"><b>${esc(game.title)}</b><small>${esc(description)}</small></a>`;
+        }).join('')}</div></section>`).join('')}`;
+  }
   function gamesHTML() {
     const best = SkyGames.best();
-    return `<h2 class="h">Games</h2><p class="lead">Quick brain games. Best scores are kept on this device.</p>
+    return `${storyGamesHTML()}<h2 class="h">Quick games</h2><p class="lead">Quick brain games. Best scores are kept on this device.</p>
       <div class="lessons">${SkyGames.list.map((g, i) => `<article class="lesson game" style="--h:${g.hue};--i:${i}"><span class="big">${g.icon}</span><h3>${g.title}</h3><p>${g.blurb}</p>
         <p class="best">${best[g.id] != null ? `Best: ${esc(best[g.id])} ${g.unit}` : 'Not played yet'}</p><button class="btn" data-act="game" data-id="${g.id}">Play</button></article>`).join('')}</div>`;
   }
