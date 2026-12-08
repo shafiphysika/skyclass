@@ -8,15 +8,16 @@
   function history(){try{const h=JSON.parse(localStorage.getItem(storeKey)||'[]');return Array.isArray(h)?h.filter(r=>r&&Array.isArray(r.names)&&Array.isArray(r.correct)&&Array.isArray(r.attempts)).slice(-20):[];}catch{return [];}}
   function labels(){names.forEach((name,i)=>{$('#name-'+i).textContent=name;$('#team-title-'+i).textContent=(i===0?'🎅 ':'❄️ ')+name;});$('.rope-state').setAttribute('aria-label','Rope position; left is '+names[0]+' and right is '+names[1]);}
   function configure(){
-    mode='setup';$('#pause').disabled=true;$('#setup').showModal();finale.refresh();$('#draw-finalists').focus();
+    mode='setup';A.pauseMusic();$('#pause').disabled=true;$('#setup').showModal();finale.refresh();$('#draw-finalists').focus();
   }
   $('#setup').addEventListener('cancel',e=>e.preventDefault());
-  const finale=TugFinale({sound:A});
+  const classroom=TugClassroom({onPlay:p=>{finale.assign(p);$('#setup-form').requestSubmit();}});
+  const finale=TugFinale({sound:A,classroom});
   $('#setup-form').onsubmit=e=>{
     e.preventDefault();if(!finale.ready())return;names=[$('#red-name').value.trim()||'Santa Crew',$('#blue-name').value.trim()||'Snow Crew'];
     state=C.create(Number($('#duration').value));view=[null,null];decks=[shuffle(bank),shuffle(bank)];labels();lastResult=null;lastClock='';lastLead='';
     $('#setup').close();$('#pause').disabled=false;$('#pause').textContent='Ⅱ Pause';$('#clock-label').textContent='Get ready!';$('#match-note').textContent='Read. Answer. Pull together!';
-    $('#arena-message').textContent='TAKE YOUR SIDE. GRIP THE ROPE!';$('#countdown').hidden=false;count=7;mode='countdown';lastFrame=performance.now();A.say('start');
+    $('#arena-message').textContent='TAKE YOUR SIDE. GRIP THE ROPE!';$('#countdown').hidden=false;count=7;mode='countdown';lastFrame=performance.now();A.armMusic();A.say('start');
     renderQuestion(0);renderQuestion(1);A.effect('success');
   };
   function getQuestion(i){const t=state.teams[i],round=t.question;if(round>0&&round%bank.length===0)decks[i]=shuffle(bank);const q=decks[i][round%bank.length];return {q:q.q,options:shuffle(q.options.map((text,j)=>({text,correct:j===q.answer}))),token:round};}
@@ -34,20 +35,22 @@
     $('#feedback-'+i).textContent=selected.correct?'💪 POWER PULL! Keep it going, '+names[i]+'!':'Good try! Answer: '+q.options.find(o=>o.correct).text;
     A.effect(selected.correct?'success':'retry');
   }
-  function setPaused(){if(!['playing','countdown'].includes(mode))return;pausedMode=mode;mode='paused';$('#pause-dialog').showModal();A.stop();$('#resume').focus();}
+  function setPaused(){if(!['playing','countdown'].includes(mode))return;pausedMode=mode;mode='paused';$('#pause-dialog').showModal();A.pauseMusic();A.stop();$('#resume').focus();}
   let pausedMode='playing';$('#pause').onclick=setPaused;
-  $('#resume').onclick=()=>{$('#pause-dialog').close();lastFrame=performance.now();mode=pausedMode;};
+  $('#resume').onclick=()=>{$('#pause-dialog').close();lastFrame=performance.now();A.armMusic();mode=pausedMode;};
   $('#pause-dialog').addEventListener('cancel',e=>{e.preventDefault();$('#resume').click();});
   $('#new-match').onclick=()=>{$('#pause-dialog').close();configure();};
   $('#end-match').onclick=()=>{$('#pause-dialog').close();state.manual=true;C.finish(state);finish();};
   document.addEventListener('visibilitychange',()=>{if(document.hidden)setPaused();});
   function soundLabel(){const muted=A.isMuted();$('#sound').setAttribute('aria-pressed',String(muted));$('#sound').textContent=muted?'🔇 Sound off':'🔊 Sound on';}soundLabel();
   $('#sound').onclick=()=>{A.toggle();soundLabel();};
+  function musicLabel(){const on=A.musicEnabled();$('#music').textContent=on?'🎵 Music on':'🎵 Music off';$('#music').setAttribute('aria-pressed',String(on));}musicLabel();
+  $('#music').onclick=()=>{A.toggleMusic();musicLabel();};$('#preview-music').onclick=()=>{A.previewMusic();musicLabel();soundLabel();};$('#music-volume').value=String(A.volume()*100);$('#music-volume').oninput=e=>A.setVolume(Number(e.target.value)/100);
   $('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement){await document.exitFullscreen();}else if(document.documentElement.requestFullscreen){await document.documentElement.requestFullscreen();}else{$('#instruction').textContent='For a larger view on this iPad, rotate to landscape.';}}catch{$('#instruction').textContent='Try landscape view for a larger arena.';}};
   document.addEventListener('fullscreenchange',()=>{$('#fullscreen').textContent=document.fullscreenElement?'⛶ Exit full screen':'⛶ Full screen';});
   function finish(){
     if(mode==='result')return;mode='result';$('#pause').disabled=true;$('#countdown').hidden=true;
-    const winner=state.winner;lastResult={at:new Date().toISOString(),names:names.slice(),correct:state.teams.map(t=>t.correct),attempts:state.teams.map(t=>t.attempts),winner,seconds:Math.round(Number($('#duration').value)-state.remaining),reason:state.manual?'teacher':state.remaining===0?'time':'line'};
+    A.pauseMusic();const winner=state.winner;lastResult={...finale.info(),at:new Date().toISOString(),names:names.slice(),correct:state.teams.map(t=>t.correct),attempts:state.teams.map(t=>t.attempts),winner,seconds:Math.round(Number($('#duration').value)-state.remaining),reason:state.manual?'teacher':state.remaining===0?'time':'line'};
     try{const h=history();h.push(lastResult);localStorage.setItem(storeKey,JSON.stringify(h.slice(-20)));saved=true;}catch{saved=false;}
     $('#result-title').textContent=winner==='draw'?'A brilliant team tie!':names[winner]+' wins!';
     $('#result-reason').textContent=winner==='draw'?'Both crews held the rope in balance. Great teamwork!':state.manual?'Round ended. '+names[winner]+' had the lead.':state.remaining===0?'Time’s up! '+names[winner]+' had the lead.':'The ribbon crossed your finish line. What a pull!';
@@ -57,7 +60,7 @@
     $('#result').showModal();$('#rematch').focus();A.say(state.winner==='draw'?'tie':'win');A.effect('finish');
   }
   $('#result').addEventListener('cancel',e=>e.preventDefault());$('#rematch').onclick=()=>{$('#result').close();configure();};$('#return-map').onclick=()=>{location.href='santa-surprise';};
-  $('#download').onclick=()=>{if(!lastResult)return;const r=lastResult;const cell=v=>'"'+String(v).replace(/^[=+@\-\t\r]/,"'$&").replace(/"/g,'""')+'"';const rows=[['Santa Snowdown match report',r.at],['Winner',r.winner==='draw'?'Draw':r.names[r.winner]],['Elapsed seconds',r.seconds],['Team','Correct answers','Attempts','Accuracy']];r.names.forEach((name,i)=>rows.push([name,r.correct[i],r.attempts[i],(r.attempts[i]?Math.round(r.correct[i]/r.attempts[i]*100):0)+'%']));const blob=new Blob(['\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Santa_Tug_of_War_Report.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  $('#download').onclick=()=>{if(!lastResult)return;const r=lastResult;const cell=v=>'"'+String(v).replace(/^[=+@\-\t\r]/,"'$&").replace(/"/g,'""')+'"';const rows=[['Santa Snowdown match report',r.at],['Winner',r.winner==='draw'?'Draw':r.names[r.winner]],['Class',r.className||''],['Phase',r.phase||''],['Round',r.round||''],['Elapsed seconds',r.seconds],['Team','Correct answers','Attempts','Accuracy']];r.names.forEach((name,i)=>rows.push([name,r.correct[i],r.attempts[i],(r.attempts[i]?Math.round(r.correct[i]/r.attempts[i]*100):0)+'%']));const blob=new Blob(['\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Santa_Tug_of_War_Report.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   $('#results-link').onclick=()=>{const h=history();$('#history-list').innerHTML=h.length?h.slice().reverse().map(r=>`<article><b>${esc(r.names[0])} ${esc(r.correct[0])} — ${esc(r.correct[1])} ${esc(r.names[1])}</b><br>${esc(r.winner==='draw'?'Draw':(r.names[r.winner]||'Team')+' wins')} · ${esc(new Date(r.at).toLocaleString())}</article>`).join(''):'<p>Your completed matches will appear here.</p>';$('#history').showModal();};$('#history-close').onclick=()=>$('#history').close();
   function hud(){
     const seconds=Math.ceil(state.remaining),clock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');if(clock!==lastClock){$('#clock').textContent=clock;lastClock=clock;$('.clock').classList.toggle('urgent',seconds<=15);}
@@ -71,6 +74,6 @@
     if(mode==='playing'){C.advance(state,dt);if(state.winner!==null)finish();else state.teams.forEach((team,i)=>{if(view[i]&&view[i].token!==team.question&&team.cooldown===0)renderQuestion(i);});}
     A.update(mode==='playing',state.teams[0].force+state.teams[1].force);hud();scene.draw(state,mode==='paused'?frozenTime:now/1000,mode);if(mode!=='paused')frozenTime=now/1000;requestAnimationFrame(frame);
   }
-  let frozenTime=0;configure();requestAnimationFrame(frame);
+  let frozenTime=0;configure();const invitation=classroom.invitation();if(invitation)finale.assign(invitation);requestAnimationFrame(frame);
 })();
 

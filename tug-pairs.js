@@ -1,0 +1,10 @@
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.TugPairs=factory();})(typeof window!=='undefined'?window:this,function(){
+  'use strict';const clip=(s,n)=>String(s??'').trim().slice(0,n);
+  function classes(state){return (Array.isArray(state?.classes)?state.classes:[]).slice(0,60).map(c=>({id:clip(c?.id,80),name:clip(c?.name,40),students:(Array.isArray(c?.students)?c.students:[]).slice(0,120).map((s,i)=>({id:clip(s?.id||'seat-'+(i+1),80),name:clip(s?.name,40),seat:i+1})).filter(s=>s.name)})).filter(c=>c.id&&c.students.length>=2);}
+  function round(roster,index=0){const list=roster.slice();if(list.length%2)list.push(null);if(list.length<2)return{pairs:[],referee:null};const n=list.length;for(let r=0;r<((Math.max(0,index)|0)%(n-1));r++)list.splice(1,0,list.pop());const pairs=[];let referee=null;for(let i=0;i<n/2;i++){const a=list[i],b=list[n-1-i];if(!a||!b)referee=a||b;else pairs.push([a,b]);}return{pairs,referee};}
+  function normalize(p){if(!p||!Array.isArray(p.players)||p.players.length!==2)return null;const players=p.players.map((s,i)=>({id:clip(s?.id||'p'+i,80),name:clip(s?.name,40),seat:Math.max(1,Math.min(120,Number(s?.seat)||i+1))}));if(players.some(s=>!s.name)||players[0].id===players[1].id)return null;return{id:clip(p.id,80).replace(/[^a-zA-Z0-9_-]/g,''),className:clip(p.className,40),round:Math.max(1,Math.min(999,Number(p.round)||1)),players};}
+  function encode(payload){const p=normalize(payload);if(!p)throw Error('Invalid match');const bytes=new TextEncoder().encode(JSON.stringify(p));return btoa(Array.from(bytes,b=>String.fromCharCode(b)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+  function decode(hash){try{if(!/^#match=/.test(hash)||hash.length>4000)return null;const b=hash.slice(7).replace(/-/g,'+').replace(/_/g,'/');return normalize(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b),c=>c.charCodeAt(0)))));}catch{return null;}}
+  function url(base,payload){return String(base).split(/[?#]/)[0]+'#match='+encode(payload);}
+  return {classes,round,url,decode};
+});
