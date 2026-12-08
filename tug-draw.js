@@ -1,0 +1,6 @@
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.TugDraw=factory();})(typeof window!=='undefined'?window:this,function(){
+  'use strict';
+  function roster(count,text){const names=String(text||'').split(/\r?\n/).map(n=>n.trim().slice(0,32)).filter(Boolean).slice(0,60);const n=Math.max(2,Math.min(60,Number(count)||27));return (names.length>=2?names:Array.from({length:n},(_,i)=>'Student '+(i+1))).map((name,i)=>({id:'seat-'+(i+1),name,seat:i+1}));}
+  function pick(roster,previous=[],random=Math.random){if(roster.length<2)throw Error('At least two students are needed');const ids=new Set(roster.map(p=>p.id));let used=[...new Set(previous)].filter(id=>ids.has(id));let remaining=roster.filter(p=>!used.includes(p.id)),newCycle=false;if(!remaining.length){used=[];remaining=roster.slice();newCycle=true;}const choose=a=>a[Math.min(a.length-1,Math.floor(Math.max(0,random())*a.length))];const first=choose(remaining);let candidates=remaining.filter(p=>p.id!==first.id);if(!candidates.length)candidates=roster.filter(p=>p.id!==first.id);const second=choose(candidates);return {players:[first,second],used:[...new Set([...used,first.id,second.id])],newCycle};}
+  return {roster,pick};
+});

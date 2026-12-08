@@ -575,9 +575,9 @@
         "detail": "Take turns with your team."
       },
       {
-        "title": "Two-team Tug of War · Santa’s Snowdown",
+        "title": "Class finale · Santa’s Snowdown",
         "url": "https://skyclass.pages.dev/santa-tug",
-        "detail": "Two teams play together on one iPad or classroom screen. Answer to pull the rope!"
+        "detail": "Everyone practises first. Draw two finalists from 26–27 students, then play the announced tug-of-war showdown!"
       },
       {
         "title": "Bonus game · Santa’s Memory",
