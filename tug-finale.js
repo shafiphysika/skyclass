@@ -9,7 +9,7 @@ window.TugFinale=function({sound}){
   const random=()=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296;};
   $('#practice-ready').onchange=refresh;$('#class-count').onchange=refresh;$('#class-names').oninput=refresh;
   $('#draw-finalists').onclick=()=>{if(drawing||!$('#practice-ready').checked)return;refresh();drawing=true;$('#draw-finalists').disabled=true;const r=roster(),pick=D.pick(r,used,random),dialog=$('#finalist-reveal');$('#finalist-accept').hidden=true;$('#reveal-status').textContent='The whole class is in the draw…';dialog.showModal();sound.say('draw');const began=performance.now();let tick=0;
-    function spin(now){const age=now-began;if(age<4300){if(now-tick>85){tick=now;for(let i=0;i<2;i++)$('#draw-slot-'+i).textContent=r[Math.floor(random()*r.length)].name;sound.effect('tick');}requestAnimationFrame(spin);return;}
+    function spin(now){const age=now-began;if(age<6500){if(now-tick>85){tick=now;for(let i=0;i<2;i++)$('#draw-slot-'+i).textContent=r[Math.floor(random()*r.length)].name;sound.effect('tick');}requestAnimationFrame(spin);return;}
       selected=pick.players;used=pick.used;selected.forEach((p,i)=>{$('#draw-slot-'+i).textContent=p.name;$('#'+(i===0?'red':'blue')+'-name').value=p.name;});$('#reveal-status').textContent='Your two finalists! Class, cheer them on!';$('#finalist-accept').hidden=false;$('#start-match').disabled=false;drawing=false;save();refresh();sound.effect('finish');sound.say('finalists');
     }requestAnimationFrame(spin);
   };
