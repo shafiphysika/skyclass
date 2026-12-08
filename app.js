@@ -575,6 +575,11 @@
         "detail": "Take turns with your team."
       },
       {
+        "title": "Two-team Tug of War · Santa’s Snowdown",
+        "url": "https://skyclass.pages.dev/santa-tug",
+        "detail": "Two teams play together on one iPad or classroom screen. Answer to pull the rope!"
+      },
+      {
         "title": "Bonus game · Santa’s Memory",
         "url": "https://skyclass.pages.dev/santa-surprise.html?game=memory",
         "detail": "Find the word and its meaning."
