@@ -529,6 +529,97 @@
         "detail": "Tap Practice. Choose an answer."
       }
     ]
+  },
+  {
+    "title": "A Santa Surprise!",
+    "icon": "🎅",
+    "games": [
+      {
+        "title": "Reading · Christmas Detectives",
+        "url": "https://skyclass.pages.dev/santa-surprise.html?game=reading",
+        "detail": "Read and choose."
+      },
+      {
+        "title": "Listening · Santa’s Sound Trail",
+        "url": "https://skyclass.pages.dev/santa-surprise.html?game=listening",
+        "detail": "Use headphones. Tap Listen."
+      },
+      {
+        "title": "Writing · Secret Word Workshop",
+        "url": "https://skyclass.pages.dev/santa-surprise.html?game=writing",
+        "detail": "Type the missing word."
+      },
+      {
+        "title": "Speaking · Santa’s Story Studio",
+        "url": "https://skyclass.pages.dev/santa-surprise.html?game=speaking",
+        "detail": "Speak, record and listen."
+      },
+      {
+        "title": "Sequence · Christmas Timeline",
+        "url": "https://skyclass.pages.dev/santa-surprise.html?game=sequence",
+        "detail": "Put the events in order."
+      },
+      {
+        "title": "Vocabulary · Magic Word Match",
+        "url": "https://skyclass.pages.dev/santa-surprise.html?game=vocabulary",
+        "detail": "Match words and meanings."
+      },
+      {
+        "title": "Kindness · Christmas Kindness Mission",
+        "url": "https://skyclass.pages.dev/santa-surprise.html?game=mission",
+        "detail": "Choose a thoughtful action."
+      },
+      {
+        "title": "Team game · Sleigh Team Challenge",
+        "url": "https://skyclass.pages.dev/santa-surprise.html?game=team",
+        "detail": "Take turns with your team."
+      },
+      {
+        "title": "Bonus game · Santa’s Memory",
+        "url": "https://skyclass.pages.dev/santa-surprise.html?game=memory",
+        "detail": "Find the word and its meaning."
+      },
+      {
+        "title": "Educaplay · Christmas Froggy Jumps",
+        "url": "https://www.educaplay.com/game/31800749-a_santa_surprise_christmas_froggy_jumps.html",
+        "detail": "Choose an answer. Help Froggy!"
+      },
+      {
+        "title": "Blooket · Christmas Story Quiz",
+        "url": "https://play.blooket.com/solo?id=6b16f60db77ef5a92d4586ea",
+        "detail": "Choose a mode. Play solo."
+      },
+      {
+        "title": "Gimkit · Santa Story Practice",
+        "url": "https://www.gimkit.com/practice/6b16ff4dd60fa0d4c085a03b",
+        "detail": "Tap Practice. Read and choose."
+      },
+      {
+        "title": "Kahoot! · Christmas Story Quest",
+        "url": "https://kahoot.it/challenge/06643712?challenge-id=09fd0425-61de-4b8e-be59-2597a23a4f9b_1796669039452",
+        "detail": "Choose a nickname. Play!\nOpen until 31 Dec 2026."
+      },
+      {
+        "title": "Wordwall · Christmas Word Match",
+        "url": "https://wordwall.net/resource/125628549/a-santa-surprise-christmas-word-match",
+        "detail": "Tap Play. Match the words."
+      },
+      {
+        "title": "LearningApps · Secret Christmas Words",
+        "url": "https://learningapps.org/watch?v=phd32fvd226",
+        "detail": "Choose the missing words."
+      },
+      {
+        "title": "Wayground · Christmas Quest",
+        "url": "https://wayground.com/join?gc=28284203&source=liveDashboard",
+        "detail": "Choose a nickname. Start!"
+      },
+      {
+        "title": "Baamboozle · Christmas Team Challenge",
+        "url": "https://www.baamboozle.com/study/5151463",
+        "detail": "Read. Say it. Reveal!\nUse Study on your iPad."
+      }
+    ]
   }
 ];
   function storyGamesHTML() {
