@@ -9,6 +9,8 @@
   try { state = C.normalize(JSON.parse(localStorage.getItem(KEY))); } catch { state = C.emptyState(); }
   try { Object.assign(ui, JSON.parse(localStorage.getItem(UIKEY)) || {}); } catch { /* first visit */ }
   let last = null, wheelUsed = {}, wheelRot = 0, wheelPick = null, player = null, stopGame = null;
+  const selectedLearners = new Set();
+  let lastSharedAward = null, awardPending = false, retryAward = null;
   const wonAt = {}; // class id -> goal already reached, so the party plays once
   const timer = { left: 300, total: 300, end: 0, tick: null };
 
@@ -114,7 +116,13 @@
       return;
     }
     const list = TABS[ui.role]; if (list.length && !list.some(t => t[0] === ui.tab)) ui.tab = list[0][0];
-    const picker = ui.role === 'teacher' && state.classes.length ? `<label class="pick"><span class="sr">Class</span><select data-change="class">${state.classes.map(c => `<option value="${esc(c.id)}" ${c.id === state.activeClass ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : '';
+    const groups = new Map();
+    if (ui.role === 'teacher') for (const c of state.classes) {
+      const group = c.school || (linkedPoints(c) && c.name.includes(' · ') ? c.name.split(' · ')[0] : 'My Skyclass classes');
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(c);
+    }
+    const picker = groups.size ? `<label class="pick"><span class="sr">School and class</span><select data-change="class">${Array.from(groups, ([group, classes]) => `<optgroup label="${esc(group)}">${classes.map(c => `<option value="${esc(c.id)}" ${c.id === state.activeClass ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>` : '';
     top.innerHTML = `<button class="brand" data-act="home">🚀 Skyclass</button>${picker}<button class="pill" data-act="home">Switch view</button>`;
     tabs.innerHTML = list.map(([id, ic, label]) => `<button data-act="tab" data-tab="${id}" ${ui.tab === id ? 'aria-current="page"' : ''}><span>${ic}</span>${label}</button>`).join('');
     app.innerHTML = ui.role === 'teacher' ? teacherHTML() : ui.role === 'student' ? studentHTML() : parentHTML();
@@ -141,7 +149,7 @@
     if (ui.tab === 'games') return gamesHTML();
     if (ui.tab === 'library') return libraryHTML(true);
     if (ui.tab === 'lessons') return lessonsHTML(true);
-    if (!c.students.length) return `<p class="empty">${esc(c.name)} has no students yet. <button class="pill" data-act="tab" data-tab="setup">Add students</button></p>`;
+    if (!c.students.length) return `<section class="panel"><h2>${esc(c.name)}</h2><p>No students yet.</p>${c.map ? `<a class="pill" href="${esc(c.map)}" target="_blank" rel="noopener noreferrer">Tung Hsing Branch map ↗</a>` : ''}${linkedPoints(c) ? ' <a class="btn" href="https://shafiphysika.github.io/point-party/" target="_blank" rel="noopener">Add students in ClassGrove ↗</a>' : ' <button class="pill" data-act="tab" data-tab="setup">Add students</button>'}</section>`;
     if (ui.tab === 'board') return boardHTML(c);
     if (ui.tab === 'attend') return attendHTML(c);
     if (ui.tab === 'tools') return toolsHTML(c);
@@ -152,10 +160,12 @@
       <button class="btn">Post to class</button></form><div class="posts">${postsHTML(c, true)}</div>`;
   }
   function boardHTML(c) {
-    if (linkedPoints(c)) return `${skyHTML(c, true)}
-      <section class="panel linked-stars"><div><h2>★ ClassGrove stars</h2><p>This board follows ClassGrove. Award stars there and they’ll appear here after the next refresh.</p></div><a class="btn" href="https://shafiphysika.github.io/point-party/" target="_blank" rel="noopener">Open ClassGrove ↗</a><button class="pill" data-act="refreshpoints">Refresh stars</button></section>
-      <div class="cards">${c.students.map(s => `<div class="card" data-sid="${esc(s.id)}"><button class="give" data-act="profile" data-sid="${esc(s.id)}">${avatar(s)}<span class="nm">${esc(s.name)}</span><span class="pts">${s.points}</span></button></div>`).join('')}</div>`;
     const skill = C.SKILLS.find(s => s.id === ui.skill) || C.SKILLS[0];
+    if (linkedPoints(c)) return `${skyHTML(c, true)}
+      <section class="panel linked-stars"><div><h2>${esc(c.name)} · Quick points</h2><p>Tap a student for ${esc(skill.label)}, or select several. Awards save to ClassGrove.</p></div><button class="pill" data-act="refreshpoints">Refresh stars</button></section>
+      <div class="skills" role="group" aria-label="Reason for the star">${C.SKILLS.map(s => `<button data-act="skill" data-id="${s.id}" aria-pressed="${s.id === skill.id}">${s.icon} ${s.label} <b>+${s.points}</b></button>`).join('')}</div>
+      <div class="bar quick-awards"><button class="btn" data-act="giveall" ${awardPending ? 'disabled' : ''}>Everyone +1</button><button class="pill" data-act="giveselected" ${!selectedLearners.size || awardPending ? 'disabled' : ''}>Award selected (${selectedLearners.size})</button><button class="pill" data-act="undo" ${lastSharedAward?.classId !== c.id || awardPending ? 'disabled' : ''}>Undo last award</button>${retryAward?.request.p_class === c.id ? `<button class="pill" data-act="retryshared" ${awardPending ? "disabled" : ""}>Retry last save</button>` : ""}<span id="award-status" role="status"></span></div>
+      <div class="cards">${c.students.map(s => `<div class="card" data-sid="${esc(s.id)}"><button class="give" data-act="give" data-sid="${esc(s.id)}" ${awardPending ? 'disabled' : ''} aria-label="Award ${esc(s.name)}">${avatar(s)}<span class="nm">${esc(s.name)}</span><span class="pts">${s.points}</span></button><label class="award-select"><input type="checkbox" data-change="award-selection" value="${esc(s.id)}" ${selectedLearners.has(s.id) ? 'checked' : ''} aria-label="Select ${esc(s.name)}"> Select</label><button class="prof" data-act="profile" data-sid="${esc(s.id)}" aria-label="${esc(s.name)}: photo and notes">📝</button></div>`).join('')}</div>`;
     return `${skyHTML(c, true)}
       <div class="skills" role="group" aria-label="Reason for the star">${C.SKILLS.map(s => `<button data-act="skill" data-id="${s.id}" aria-pressed="${s.id === skill.id}">${s.icon} ${s.label} <b>+${s.points}</b></button>`).join('')}</div>
       <div class="bar"><p>Tap a student to give <b>${skill.icon} ${skill.label}</b>.</p><button class="pill" data-act="giveall">Whole class +1</button><button class="pill" data-act="undo" ${last ? '' : 'disabled'}>Undo</button></div>
@@ -823,6 +833,7 @@
     return d;
   }
   const acts = {
+    retryshared() { const pending = retryAward?.request; if (pending?.p_class === cls()?.id) return awardShared(pending.p_skill,pending.p_students,pending.p_undo); },
     refreshpoints() { refreshSchool().then(() => toast(cloud.status || 'ClassGrove stars refreshed.')).catch(() => toast('Could not refresh stars.')); },
     home() { ui.role = null; render(); enterAnim(); },
     enter(b) { ui.role = b.dataset.role; ui.tab = TABS[ui.role][0] ? TABS[ui.role][0][0] : ''; if (ui.role !== 'teacher') { ui.who = null; if (sb && ui.code) openFamily(ui.code, true); } if (!cls() && state.classes[0]) state.activeClass = state.classes[0].id; save(); render(); enterAnim(); },
@@ -842,11 +853,12 @@
       if (!view) return window.open(u.page, '_blank', 'noopener');
       openDlg(`<div class="phead"><span>${t}</span><span><a class="pill" href="${esc(it.kind === 'game' ? u.site : u.raw)}" target="_blank" rel="noopener noreferrer">${it.kind === 'game' ? 'Open in new tab' : 'Download'}</a> <button class="pill" data-act="closedlg">Close</button></span></div>${view}<span></span>`, 'player');
     },
-    skill(b) { ui.skill = b.dataset.id; save(); render(); },
-    give(b) { const c = cls(), sk = C.SKILLS.find(s => s.id === ui.skill) || C.SKILLS[0], d = give(c, b.dataset.sid, sk.points, sk.label, b); if (d) { last = [[b.dataset.sid, d]]; afterAward(c); } },
+    skill(b) { ui.skill = b.dataset.id; saveLocal(); render(); },
+    give(b) { const c = cls(), sk = C.SKILLS.find(s => s.id === ui.skill) || C.SKILLS[0]; if (linkedPoints(c)) return awardShared(sk.id,[b.dataset.sid]); const d = give(c, b.dataset.sid, sk.points, sk.label, b); if (d) { last = [[b.dataset.sid, d]]; afterAward(c); } },
     take(b) { const c = cls(), d = give(c, b.dataset.sid, -1, 'Point removed'); if (d) { last = [[b.dataset.sid, d]]; afterAward(c); } },
-    giveall() { const c = cls(); last = c.students.map(s => [s.id, give(c, s.id, 1, 'Whole class')]).filter(x => x[1]); afterAward(c); toast('Everyone got a star.'); },
-    undo() { const c = cls(); if (!last) return; last.forEach(([sid, d]) => give(c, sid, -d, 'Undo')); last = null; afterAward(c); toast('Undone.'); },
+    giveall() { const c = cls(); if (linkedPoints(c)) return awardShared('everyone'); last = c.students.map(s => [s.id, give(c, s.id, 1, 'Whole class')]).filter(x => x[1]); afterAward(c); toast('Everyone got a star.'); },
+    giveselected() { if (selectedLearners.size && linkedPoints(cls())) return awardShared(ui.skill || C.SKILLS[0].id,[...selectedLearners].sort()); },
+    undo() { const c = cls(); if (linkedPoints(c)) return lastSharedAward?.classId === c.id ? awardShared(null,null,lastSharedAward.id) : undefined; if (!last) return; last.forEach(([sid, d]) => give(c, sid, -d, 'Undo')); last = null; afterAward(c); toast('Undone.'); },
     goal() { const c = cls(); openDlg(`<form data-form="goal" class="form"><h2 class="h">Class goal</h2><label>Stars needed<input type="number" name="target" min="10" max="100000" value="${c.goal.target}" required></label><label>Reward<input name="reward" maxlength="60" value="${esc(c.goal.reward)}" required></label><button class="btn">Save goal</button><button type="button" class="pill" data-act="closedlg">Cancel</button></form>`); },
     mark(b) { const c = cls(), day = C.today(), rec = c.attendance[day] || (c.attendance[day] = {}); if (rec[b.dataset.sid] === b.dataset.v) delete rec[b.dataset.sid]; else rec[b.dataset.sid] = b.dataset.v; save(); render(); },
     allhere() { const c = cls(); c.attendance[C.today()] = Object.fromEntries(c.students.map(s => [s.id, 'p'])); save(); render(); toast('Everyone marked present.'); },
@@ -873,7 +885,7 @@
       const done = () => { w.classList.remove('spinning'); const out = $('#wheelout'); if (out) { out.innerHTML = `<b>${esc(pool[i].name)}</b><button class="pill" data-act="wheelstar">Give a star</button>`; burst(out, '✨'); } };
       setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 4300); // matches the 4.2s spin in style.css
     },
-    wheelstar(b) { const c = cls(); if (C.award(c, wheelPick, 1, 'Name wheel')) { save(); burst(b); b.disabled = true; toast('Star given.'); } },
+    wheelstar(b) { const c = cls(); if (linkedPoints(c)) { b.disabled = true; return awardShared('wheel',[wheelPick]).then(saved => { if (!saved) b.disabled = false; }); } if (C.award(c, wheelPick, 1, 'Name wheel')) { save(); burst(b); b.disabled = true; toast('Star given.'); } },
     tset(b) { stopTimer(); timer.left = timer.total = b.dataset.m * 60; paintTimer(); },
     treset() { stopTimer(); timer.left = timer.total; paintTimer(); },
     tgo() {
@@ -894,7 +906,7 @@
     who(b) { ui.who = b.dataset.sid; save(); render(); },
     notme() { ui.who = null; ui.code = null; fam = null; famCode = null; famExtra = null; pinFor = null; pinTyped = ''; saveLocal(); render(); },
     signup(b) { signIn(b.form, true); },
-    async signout() { clearTimeout(syncT); if (dlg.open) closeDlg(); Object.assign(cloud, { user: null, school: null, shared: [], base: null, codes: [], res: {}, moods: {}, logins: [], pins: [], fails: [], users: [], avatars: {}, coteachers: [], notes: [] }); render(); await sb.auth.signOut(); toast('Signed out.'); },
+    async signout() { clearTimeout(syncT); if (dlg.open) closeDlg(); selectedLearners.clear(); lastSharedAward = retryAward = null; Object.assign(cloud, { user: null, school: null, shared: [], base: null, codes: [], res: {}, moods: {}, logins: [], pins: [], fails: [], users: [], avatars: {}, coteachers: [], notes: [] }); render(); await sb.auth.signOut(); toast('Signed out.'); },
     async makecodes() {
       const c = cls(), rows = c.students.filter(s => !cloud.codes.some(k => k.class_id === c.id && k.student_id === s.id)).map(s => ({ code: newCode(), owner: cloud.school, class_id: c.id, student_id: s.id }));
       if (!rows.length) return toast('Everyone already has a code.');
@@ -1181,6 +1193,57 @@
   }
   function afterAward(c) { const won = C.classTotal(c) >= c.goal.target; if (won && !wonAt[c.id]) { party(); toast(`Goal reached: ${c.goal.reward}!`); } wonAt[c.id] = won; save(); refreshSky(c); const u = app.querySelector('[data-act="undo"]'); if (u) u.disabled = !last; }
 
+  async function awardShared(skill, students = null, undo = null) {
+    if (!staffReady() || awardPending || !linkedPoints(cls())) return false;
+    const user = cloud.user, school = cloud.school, classroom = cls();
+    const request = { p_owner: school, p_class: classroom.id, p_skill: skill, p_students: students, p_undo: undo };
+    const fingerprint = JSON.stringify(request);
+    if (retryAward && retryAward.fingerprint !== fingerprint) {
+      toast('The last award could not be confirmed. Retry that same action before giving another award.');
+      return false;
+    }
+    const id = retryAward?.id || crypto.randomUUID();
+    const stillHere = () => cloud.user === user && cloud.school === school;
+    awardPending = true;
+    render();
+    const status = $('#award-status');
+    if (status) status.textContent = 'Saving to ClassGrove…';
+    let message = '';
+    try {
+      const { data, error } = await sb.rpc('sky_award_shared', { ...request, p_request: id });
+      if (!stillHere()) return false;
+      if (error || !data) {
+        const known = { POINTS_PERMISSION_REQUIRED: 'Your account needs points permission for this ClassGrove class.', CLASS_ACCESS_REQUIRED: 'Your account no longer has access to this class.', ROSTER_CHANGED: 'The class roster changed. Refresh before awarding points.', UNDO_UNAVAILABLE: 'That award is no longer available to undo.', BALANCE_CHANGED: 'The balances have changed, so this award could not be applied.', INVALID_AWARD: 'Choose a valid skill and students.' };
+        message = known[error?.message];
+        if (!message) {
+          retryAward = { id, fingerprint, request };
+          message = 'Save could not be confirmed. Retry the same action to check it without giving duplicate points.';
+        } else retryAward = null;
+        return false;
+      }
+      retryAward = null;
+      if (!data.count) { message = 'No eligible students received points.'; return false; }
+      lastSharedAward = undo ? null : { id: data.id, classId: classroom.id };
+      if (cls()?.id === classroom.id) selectedLearners.clear();
+      const current = state.classes.find(c => c.id === classroom.id);
+      for (const student of current?.students || []) if (Object.hasOwn(data.balances || {}, student.id)) student.points = data.balances[student.id];
+      message = undo ? 'Saved · last award undone.' : `Saved · ${data.count} ${data.count === 1 ? 'student' : 'students'} awarded.`;
+      await refreshSchool().catch(() => {});
+      return true;
+    } catch {
+      if (stillHere()) { retryAward = { id, fingerprint, request }; message = 'Save could not be confirmed. Retry the same action.'; }
+      return false;
+    } finally {
+      awardPending = false;
+      if (stillHere()) {
+        if (!dlg.open) render();
+        const currentStatus = $('#award-status');
+        if (currentStatus) currentStatus.textContent = message;
+        if (message) toast(message);
+      }
+    }
+  }
+
   const forms = {
     post(f) { const c = cls(); c.posts.push({ id: C.uid(), kind: f.kind.value, text: f.text.value, due: f.kind.value === 'homework' ? f.due.value : '', t: Date.now() }); state = C.normalize(state); toast('Posted.'); },
     goal(f) { const c = cls(); c.goal = { target: +f.target.value, reward: f.reward.value }; state = C.normalize(state); closeDlg(); },
@@ -1252,7 +1315,15 @@
       if (error) return toast('The photo was not saved. ' + error.message); cloud.avatars[profileSid] = data; paintProfile(); render(); toast('Photo saved.');
     }
   });
-  document.addEventListener('change', e => { if (e.target.dataset.change === 'class' && ui.role === 'teacher' && staffReady() && state.classes.some(c => c.id === e.target.value)) { state.activeClass = e.target.value; last = null; saveLocal(); render(); } });
+  document.addEventListener('change', e => { if (e.target.dataset.change === 'class' && ui.role === 'teacher' && staffReady() && state.classes.some(c => c.id === e.target.value)) { state.activeClass = e.target.value; last = null; selectedLearners.clear(); saveLocal(); render(); } });
+  document.addEventListener('change', e => {
+    const field = e.target;
+    if (field.dataset.change !== 'award-selection' || ui.role !== 'teacher' || !staffReady() || !linkedPoints(cls())) return;
+    if (!cls().students.some(s => s.id === field.value)) return;
+    if (field.checked) selectedLearners.add(field.value); else selectedLearners.delete(field.value);
+    const button = $('[data-act="giveselected"]');
+    if (button) { button.disabled = !selectedLearners.size || awardPending; button.textContent = `Award selected (${selectedLearners.size})`; }
+  });
   document.addEventListener('keydown', e => { if (!player || e.target.closest('input,textarea')) return; if (e.key === 'ArrowRight' && player.i < player.lesson.slides.length) acts.pnext(); if (e.key === 'ArrowLeft') acts.pprev(); });
   dlg.addEventListener('close', () => { endGame(); player = null; });
   dlg.addEventListener('click', e => { if (e.target === dlg && !dlg.classList.contains('player')) closeDlg(); });

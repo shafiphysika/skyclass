@@ -16,7 +16,14 @@ returns jsonb language sql stable security definer set search_path = '' as $$
         from jsonb_array_elements(c.value->'students') with ordinality st(value, ord)
         cross join lateral (select case when st.value->>'id' ~ ('^' || src.safe_id || '-[0-9]{1,2}$')
           then split_part(st.value->>'id', '-', array_length(string_to_array(st.value->>'id', '-'), 1))::int end as n) seat
-      ), '[]'::jsonb)) end order by c.ord)
+      ), '[]'::jsonb) || case when c.value->>'school' like 'Cram schools · Lollipop Children English School%' then coalesce((
+        select jsonb_agg(jsonb_build_object('id',src.safe_id || '-' || n.seat,'name',left(btrim(n.name),60),
+          'points',greatest(0,least(1000000,case when src.points->>n.seat::text ~ '^[0-9]+$' then (src.points->>n.seat::text)::numeric else 0 end)),
+          'log','[]'::jsonb) order by n.seat)
+        from jsonb_array_elements_text(src.names) with ordinality n(name,seat)
+        where n.seat <= 60 and nullif(btrim(n.name),'') is not null and not exists (
+          select 1 from jsonb_array_elements(c.value->'students') existing where existing->>'id' = src.safe_id || '-' || n.seat)
+      ),'[]'::jsonb) else '[]'::jsonb end) end order by c.ord)
     from jsonb_array_elements(p_state->'classes') with ordinality c(value, ord)
     left join lateral (
       select ps.school_id, r.value->'names' names, ps.data->'classes'->r.key->'pts' points,

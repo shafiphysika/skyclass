@@ -47,6 +47,8 @@
     s.classes = (Array.isArray(raw.classes) ? raw.classes : []).slice(0, 60).map(c => {
       const cls = newClass(c && c.name);
       if (c && typeof c.id === 'string') cls.id = clip(c.id, 40);
+      if (c?.school) cls.school = clip(c.school, 100);
+      if (c?.map === 'https://maps.app.goo.gl/CWvoosCA3zxi8R4U9?g_st=il') cls.map = c.map;
       cls.students = (Array.isArray(c && c.students) ? c.students : []).slice(0, MAX_STUDENTS)
         .filter(st => st && clip(st.name, MAX_NAME))
         .map(st => ({
