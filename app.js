@@ -102,9 +102,9 @@
 
   /* ---------- chrome ---------- */
   const TABS = {
-    teacher: [['board', '⭐', 'Points'], ['attend', '✅', 'Attendance'], ['lessons', '📖', 'Lessons'], ['tools', '🎡', 'Tools'], ['games', '🎮', 'Games'], ['practice', '🎯', 'Practice'], ['library', '📚', 'Library'], ['sites', '🧭', 'Fun sites'], ['news', '📣', 'News'], ['setup', '⚙️', 'Classes']],
-    student: [['me', '🌟', 'My stars'], ['practice', '🎯', 'Practice'], ['games', '🎮', 'Games'], ['lessons', '📖', 'Lessons'], ['library', '📚', 'Library'], ['news', '📝', 'Homework']],
-    parent: [],
+    teacher: [['today', '☀️', 'Today'], ['board', '⭐', 'Points'], ['attend', '✅', 'Attendance'], ['lessons', '📖', 'Lessons'], ['tools', '🎡', 'Tools'], ['games', '🎮', 'Games'], ['practice', '🎯', 'Practice'], ['library', '📚', 'Library'], ['sites', '🧭', 'Fun sites'], ['news', '📣', 'News'], ['setup', '⚙️', 'Classes']],
+    student: [['today', '☀️', 'Today'], ['me', '🌟', 'My stars'], ['practice', '🎯', 'Practice'], ['games', '🎮', 'Games'], ['lessons', '📖', 'Lessons'], ['library', '📚', 'Library'], ['news', '📝', 'Homework']],
+    parent: [['today', '📘', 'Today'], ['progress', '🌱', 'Progress']],
   };
   function render() {
     document.body.dataset.role = ui.role || 'home';
@@ -124,9 +124,43 @@
     }
     const picker = groups.size ? `<label class="pick"><span class="sr">School and class</span><select data-change="class">${Array.from(groups, ([group, classes]) => `<optgroup label="${esc(group)}">${classes.map(c => `<option value="${esc(c.id)}" ${c.id === state.activeClass ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>` : '';
     top.innerHTML = `<button class="brand" data-act="home">🚀 Skyclass</button>${picker}<button class="pill" data-act="home">Switch view</button>`;
-    tabs.innerHTML = list.map(([id, ic, label]) => `<button data-act="tab" data-tab="${id}" ${ui.tab === id ? 'aria-current="page"' : ''}><span>${ic}</span>${label}</button>`).join('');
+    tabs.innerHTML = (ui.role === 'teacher' || fam ? list : []).map(([id, ic, label]) => `<button data-act="tab" data-tab="${id}" ${ui.tab === id ? 'aria-current="page"' : ''}><span aria-hidden="true">${ic}</span>${label}</button>`).join('');
     app.innerHTML = ui.role === 'teacher' ? teacherHTML() : ui.role === 'student' ? studentHTML() : parentHTML();
     if (ui.role === 'teacher' && ui.tab === 'tools') paintTimer();
+  }
+
+  const CLASSGROVE = 'https://shafiphysika.github.io/point-party/';
+  const todayAction = (page, icon, title, detail) => `<button type="button" class="today-action" data-act="tab" data-tab="${page}"><span class="today-icon" aria-hidden="true">${icon}</span><span><strong>${title}</strong><small>${detail}</small></span><span class="today-arrow" aria-hidden="true">→</span></button>`;
+  const openedClass = c => `<span class="today-class">${esc(c.name)}</span>`;
+  const dayLabel = () => new Intl.DateTimeFormat(undefined, {weekday:'long', month:'long', day:'numeric'}).format(new Date());
+  function latestPosts(c, kind, limit) {
+    return c.posts.filter(p => p.kind === kind && p.t <= Date.now()).sort((a,b) => b.t-a.t).slice(0,limit);
+  }
+  function todayPosts(rows, empty) {
+    return rows.length ? rows.map(p => `<article class="today-post"><p>${esc(p.text)}</p><small>Posted ${esc(niceDate(p.t))}${p.due ? ' · Due '+esc(niceDate(p.due+'T12:00')) : ''}</small></article>`).join('') : `<p class="today-muted">${empty}</p>`;
+  }
+  function teacherToday(c) {
+    if (!c) return `<section class="today-hero today-teacher"><div><small>${esc(dayLabel())}</small><h1>Today</h1><p>Open your classes to set up your teaching day.</p></div><span class="today-planet" aria-hidden="true">🪐</span></section><div class="today-actions">${todayAction('setup','🏫','Open Classes','Create or choose a class')}${todayAction('lessons','📖','Prepare a lesson','Open your lesson library')}</div>`;
+    const marked = c.students.filter(s => (c.attendance[C.today()] || {})[s.id]).length;
+    const homework = latestPosts(c,'homework',1);
+    return `<section class="today-hero today-teacher"><div><small>${esc(dayLabel())}</small><h1>Today</h1>${openedClass(c)}<p>${c.students.length ? 'Your class tools are ready.' : 'This class is ready for students.'}</p></div><span class="today-planet" aria-hidden="true">🪐</span></section>
+      <div class="today-actions" aria-label="Teaching shortcuts">
+      ${c.students.length ? todayAction('board','⭐','Quick points',`${C.classTotal(c)} class stars`) + todayAction('attend','✅','Take attendance',`${marked} of ${c.students.length} marked today`) : linkedPoints(c) ? `<a class="today-action" href="${CLASSGROVE}" target="_blank" rel="noopener"><span class="today-icon" aria-hidden="true">🏫</span><span><strong>Add students</strong><small>Open your class in ClassGrove</small></span><span class="today-arrow" aria-hidden="true">↗</span></a>` : todayAction('setup','🏫','Add students','Open the class list')}
+      ${todayAction('lessons','📖','Lessons','Prepare or present a lesson')}${todayAction('news','📝','Homework and news','Read or post an update')}</div>
+      <div class="today-columns"><section class="today-panel"><h2>Latest homework</h2>${todayPosts(homework,'No homework posted in Skyclass yet.')}</section>${linkedPoints(c) ? `<section class="today-panel today-book"><h2>Daily Communication Book</h2><p>Write classwork, homework and reminders for families in your ClassGrove teacher overview.</p><a class="pill" href="${CLASSGROVE}" target="_blank" rel="noopener">Open ClassGrove ↗</a></section>` : ''}</div>`;
+  }
+  function studentToday(c,s) {
+    const count = c.assign.filter(a => (a.pack ? packById(a.pack) : setById(a.setId)) && !resultFor(c,a.id,s.id)).length;
+    const next = C.nextBadge(s.points);
+    return `<section class="today-hero today-student"><div><small>${esc(dayLabel())}</small><h1>Hi, ${esc(s.name.split(' ')[0])}!</h1>${openedClass(c)}<p>${count ? 'Ready for your next mission?' : 'Ready to play and learn?'}</p></div><span class="today-planet" aria-hidden="true">🚀</span></section>
+      <div class="today-actions" aria-label="Learning shortcuts">${todayAction('practice','🎯','My practice',count ? `${count} ${count===1?'activity':'activities'} to try` : 'Open practice and story missions')}${todayAction('me','⭐','My stars',`${s.points} stars${next ? ' · Next badge: '+next.label : ''}`)}${todayAction('news','📝','Homework','See what to do at home')}${todayAction('games','🎮','Class games','Pick a game to play')}</div>
+      <section class="today-panel"><h2>Latest homework</h2>${todayPosts(latestPosts(c,'homework',1),'No homework posted in Skyclass yet.')}</section><button class="pill today-signout" data-act="notme">Sign out</button>`;
+  }
+  function parentToday(c,s) {
+    return `<div class="today-family"><section class="today-hero today-parent"><div><small>${esc(dayLabel())}</small><h1>Today with ${esc(s.name)}</h1>${openedClass(c)}</div><button class="pill" data-act="notme">Sign out</button></section>
+      <div class="today-columns"><section class="today-panel"><h2>Homework in Skyclass</h2>${todayPosts(latestPosts(c,'homework',3),'No homework posted in Skyclass yet.')}</section>
+      <section class="today-panel today-book"><h2>Daily Communication Book</h2><p>Sign in to ClassGrove to read dated classwork, homework, and the teacher’s notes. Parents can connect LINE updates from their child’s page when the school enables them.</p><a class="pill" href="${CLASSGROVE}#family" target="_blank" rel="noopener">Open ClassGrove family sign-in ↗</a></section></div>
+      <div class="today-columns"><section class="today-panel"><h2>Class news</h2>${todayPosts(latestPosts(c,'news',2),'No class news posted yet.')}</section><section class="today-panel"><h2>Learning progress</h2><p><strong>${s.points}</strong> stars earned</p><button class="pill" data-act="tab" data-tab="progress">See attendance, badges and practice →</button></section></div></div>`;
   }
   function homeHTML() {
     return `<section class="hero sky" style="--lift:.95">${CLOUDS}
@@ -143,13 +177,14 @@
   /* ---------- teacher ---------- */
   function teacherHTML() {
     const c = cls();
+    if (ui.tab === 'today') return teacherToday(c);
     if (ui.tab === 'setup' || (!c && !['sites', 'lessons', 'games', 'library', 'practice'].includes(ui.tab))) return setupHTML(c);
     if (ui.tab === 'practice') return practiceHTML(true);
     if (ui.tab === 'sites') return sitesHTML();
     if (ui.tab === 'games') return gamesHTML();
     if (ui.tab === 'library') return libraryHTML(true);
     if (ui.tab === 'lessons') return lessonsHTML(true);
-    if (!c.students.length) return `<section class="panel"><h2>${esc(c.name)}</h2><p>No students yet.</p>${c.map ? `<a class="pill" href="${esc(c.map)}" target="_blank" rel="noopener noreferrer">Tung Hsing Branch map ↗</a>` : ''}${linkedPoints(c) ? ' <a class="btn" href="https://shafiphysika.github.io/point-party/" target="_blank" rel="noopener">Add students in ClassGrove ↗</a>' : ' <button class="pill" data-act="tab" data-tab="setup">Add students</button>'}</section>`;
+    if (!c.students.length && ui.tab !== 'news') return `<section class="panel"><h2>${esc(c.name)}</h2><p>No students yet.</p>${c.map ? `<a class="pill" href="${esc(c.map)}" target="_blank" rel="noopener noreferrer">Tung Hsing Branch map ↗</a>` : ''}${linkedPoints(c) ? ' <a class="btn" href="https://shafiphysika.github.io/point-party/" target="_blank" rel="noopener">Add students in ClassGrove ↗</a>' : ' <button class="pill" data-act="tab" data-tab="setup">Add students</button>'}</section>`;
     if (ui.tab === 'board') return boardHTML(c);
     if (ui.tab === 'attend') return attendHTML(c);
     if (ui.tab === 'tools') return toolsHTML(c);
@@ -744,6 +779,7 @@
   function studentHTML() {
     const c = cls(), s = student();
     if (!s) return whoHTML('Tap your name');
+    if (ui.tab === 'today') return studentToday(c,s);
     if (ui.tab === 'lessons') return lessonsHTML(false);
     if (ui.tab === 'games') return gamesHTML();
     if (ui.tab === 'library') return libraryHTML(false);
@@ -765,6 +801,7 @@
   function parentHTML() {
     const c = cls(), s = student();
     if (!s) return whoHTML('Choose your child');
+    if (ui.tab === 'today') return parentToday(c,s);
     const rate = C.attendanceRate(c, s.id), today = (c.attendance[C.today()] || {})[s.id];
     return `<section class="mecard">${avatar(s)}<div><h2>${esc(s.name)}</h2><p>${esc(c.name)}</p></div><button class="pill" data-act="notme">${fam ? 'Sign out' : 'Choose another child'}</button></section>
       <div class="stats"><div><b>${s.points}</b>stars earned</div><div><b>${rate === null ? 'n/a' : rate + '%'}</b>${rate === null ? 'no attendance recorded yet' : 'attendance'}</div>
@@ -837,7 +874,7 @@
     refreshpoints() { refreshSchool().then(() => toast(cloud.status || 'ClassGrove stars refreshed.')).catch(() => toast('Could not refresh stars.')); },
     home() { ui.role = null; render(); enterAnim(); },
     enter(b) { ui.role = b.dataset.role; ui.tab = TABS[ui.role][0] ? TABS[ui.role][0][0] : ''; if (ui.role !== 'teacher') { ui.who = null; if (sb && ui.code) openFamily(ui.code, true); } if (!cls() && state.classes[0]) state.activeClass = state.classes[0].id; save(); render(); enterAnim(); },
-    tab(b) { ui.tab = b.dataset.tab; save(); render(); enterAnim(); scrollTo(0, 0); },
+    tab(b) { if (!TABS[ui.role]?.some(([id]) => id === b.dataset.tab)) return; ui.tab = b.dataset.tab; if (ui.role === 'teacher') saveLocal(); render(); enterAnim(); scrollTo(0, 0); },
     game(b) {
       const g = SkyGames.list.find(x => x.id === b.dataset.id); if (!g) return;
       openDlg(`<div class="phead"><span>${g.icon} ${g.title}</span><button class="pill" data-act="closedlg">Close</button></div><div id="game" class="gamebox"></div><span></span>`, 'player');

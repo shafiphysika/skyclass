@@ -581,3 +581,61 @@ i.dim { font-style: normal; filter: grayscale(1); opacity: .25; }
 .filepick { cursor: pointer; }
 .linked-stars{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:1rem 0}.linked-stars>div{flex:1 1 19rem}.linked-stars h2{margin:0}.linked-stars p{margin:.35rem 0 0}
 .quick-awards #award-status{flex:1 1 12rem}.award-select{display:flex;align-items:center;justify-content:center;gap:.4rem;padding:.35rem;font-size:.85rem}.award-select input{accent-color:#79d5ff;width:1.1rem;height:1.1rem}.card:has(.award-select input:checked){outline:2px solid #79d5ff;outline-offset:2px}
+
+/* Today screens share layout; the family journal uses a warmer reading surface. */
+.today-hero {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  min-height: 11rem; margin: 1rem 0; padding: clamp(1rem, 4vw, 2.5rem);
+  border: 1px solid #465688; border-radius: 1.5rem;
+  background: radial-gradient(ellipse at 92% 20%, #344a9d, transparent 65%), #172450;
+  color: #f5f7ff;
+}
+.today-hero > div { min-width: 0; }
+.today-hero h1 { margin: .2rem 0 .55rem; font-size: clamp(2rem, 6vw, 3.55rem); overflow-wrap: anywhere; }
+.today-hero small { font-weight: 700; color: #cfdaff; }
+.today-hero p { margin: .6rem 0 0; }
+.today-class { display: inline-block; padding: .2rem .7rem; border: 1px solid #8294c8; border-radius: .5rem; font-size: .9rem; font-weight: 800; overflow-wrap: anywhere; }
+.today-planet { flex: none; font-size: clamp(2.5rem, 9vw, 6rem); padding: 0 .4rem; filter: drop-shadow(0 .3rem .6rem #06092488); }
+.today-student { background: radial-gradient(ellipse at 90% 30%, #633e99, transparent 68%), #1d2d68; }
+.today-actions, .today-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; margin: .9rem 0; }
+.today-action {
+  display: flex; align-items: center; gap: .8rem; min-width: 0; min-height: 4.8rem;
+  padding: .7rem .95rem; text-align: left; text-decoration: none;
+  border: 1px solid #41558c; border-radius: 1rem; color: #f5f7ff; background: #16254f;
+}
+.today-action:hover { background: #223467; border-color: #86b9fd; }
+.today-action strong, .today-action small { display: block; overflow-wrap: anywhere; }
+.today-action small { color: #c6d2f1; }
+.today-icon { display: grid; place-items: center; flex: 0 0 2.6rem; height: 2.6rem; border-radius: .7rem; background: #ffedb3; font-size: 1.35rem; }
+.today-action:nth-child(2) .today-icon { background: #e2ccff; }
+.today-action:nth-child(3) .today-icon { background: #afeedc; }
+.today-action:nth-child(4) .today-icon { background: #ffcce0; }
+.today-arrow { margin-left: auto; color: #c6d2f1; }
+.today-panel { min-width: 0; margin: .85rem 0 0; padding: clamp(.9rem, 3vw, 1.35rem); border: 1px solid #41558c; border-radius: 1rem; background: #142147; color: #f5f7ff; overflow-wrap: anywhere; }
+.today-columns > .today-panel { margin: 0; }
+.today-panel h2 { font-size: 1.25rem; margin-bottom: .6rem; }
+.today-panel .pill { display: inline-block; margin-top: .7rem; }
+.today-post { margin-top: .75rem; padding: .75rem; background: #20305b; border-radius: .6rem; }
+.today-post p { white-space: pre-wrap; margin: 0 0 .3rem; }
+.today-post small, .today-muted { color: #c6d2f1; }
+.today-parent { min-height: 0; background: #dfefe5; color: #20382d; border-color: #a4c9b3; }
+.today-parent small { color: #395b48; }
+.today-parent .today-class { border-color: #82a992; }
+.today-family .today-panel { background: #fffcf3; color: #243b31; border-color: #a4c9b3; }
+.today-family .today-book { background: #edf5eb; }
+.today-family .today-post { background: #fff0c4; }
+.today-family .today-post small, .today-family .today-muted { color: #435b4c; }
+.today-family .today-panel .pill, .today-parent .pill { background: #285e46; color: #fff; border: 1px solid #285e46; text-decoration: none; }
+.today-signout { margin-top: 1rem; }
+.today-action:focus-visible, .today-panel :is(a,button):focus-visible, .today-hero button:focus-visible { outline: 3px solid #78afff; outline-offset: 3px; }
+@media (max-width: 620px) {
+  #top:has(.pick) { flex-wrap: wrap; }
+  #top .pick { order: 1; flex-basis: 100%; min-width: 0; }
+  #top .pick select { width: 100%; max-width: 100%; }
+  .today-columns { grid-template-columns: 1fr; }
+  .today-actions { gap: .6rem; }
+  .today-action { align-items: flex-start; flex-direction: column; gap: .45rem; }
+  .today-arrow { display: none; }
+  .today-parent { align-items: flex-start; flex-direction: column; }
+}
