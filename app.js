@@ -16,17 +16,23 @@
   const cfg = window.SKY_CONFIG || {};
   const sb = window.supabase && cfg.supabaseUrl && cfg.supabaseKey ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey) : null;
   const cloud = { user: null, school: null, shared: [], base: null, rev: 0, status: '', codes: [], res: {}, moods: {}, logins: [], pins: [], fails: [], users: [], avatars: {}, coteachers: [], notes: [] };
+  const staffReady = () => Boolean(cloud.user && cloud.school && cloud.base);
+  const linkedPoints = c => C.isClassGroveClass(c);
+  const signInActions = new Set(['home','enter','signup','pinback','pinkey','pinclear','rosterout','rosterpick','classpick','notme']);
+  const signInForms = new Set(['signin','famcode','classlogin','userlogin']);
+  const familyActions = new Set(['tab','game','libopen','closedlg','play','pprev','pnext','answer','vote','notephoto','readstory','backmission','mission','station','setplay','mood','moodagain']);
   let famExtra = null; // photo, username and notes for the child a code or username opened
   const PIN_PICS = ['🐶', '🐱', '🦊', '🐼', '🐸', '🐵', '🦁', '🐰'];
   let roster = null, pinFor = null, pinTyped = ''; // iPad login in progress
   let fam = null, famCode = null, syncT; // fam: the read-only school a family code unlocked; famCode stays in memory only
 
   function saveLocal() {
+    if (!staffReady()) return;
     try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(UIKEY, JSON.stringify(ui)); }
     catch { toast('This device is out of storage. Download a backup from Classes now.'); }
   }
-  function save() { if (cloud.user) ui.dirty = true; saveLocal(); if (cloud.user) { setStatus('Saving…'); clearTimeout(syncT); syncT = setTimeout(push, 1200); } }
-  const S = () => fam && ui.role !== 'teacher' ? fam : state;
+  function save() { if (!staffReady() || ui.role !== 'teacher') return; ui.dirty = true; saveLocal(); setStatus('Saving…'); clearTimeout(syncT); syncT = setTimeout(push, 1200); }
+  const S = () => ui.role !== 'teacher' ? fam || C.emptyState() : state;
   const cls = () => S().classes.find(c => c.id === S().activeClass) || null;
   const student = () => { const c = cls(); return !c ? null : S() === fam ? c.students[0] || null : c.students.find(s => s.id === ui.who) || null; };
   const hash = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h; };
@@ -101,6 +107,12 @@
   function render() {
     document.body.dataset.role = ui.role || 'home';
     if (!ui.role) { top.innerHTML = tabs.innerHTML = ''; app.innerHTML = homeHTML(); return; }
+    if (ui.role === 'teacher' && !staffReady()) {
+      top.innerHTML = '<button class="brand" data-act="home">🚀 Skyclass</button>';
+      tabs.innerHTML = '';
+      app.innerHTML = cloud.user ? '<section class="panel"><h2>Opening your school</h2><p id="sync" role="status">'+esc(cloud.status || 'Checking access…')+'</p><button class="pill" data-act="signout">Sign out</button></section>' : accountHTML(null);
+      return;
+    }
     const list = TABS[ui.role]; if (list.length && !list.some(t => t[0] === ui.tab)) ui.tab = list[0][0];
     const picker = ui.role === 'teacher' && state.classes.length ? `<label class="pick"><span class="sr">Class</span><select data-change="class">${state.classes.map(c => `<option value="${esc(c.id)}" ${c.id === state.activeClass ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : '';
     top.innerHTML = `<button class="brand" data-act="home">🚀 Skyclass</button>${picker}<button class="pill" data-act="home">Switch view</button>`;
@@ -117,7 +129,7 @@
         <button data-act="enter" data-role="teacher"><span>🧑‍🏫</span><b>Teacher</b><small>Command the mission</small></button>
         <button data-act="enter" data-role="student"><span>🎒</span><b>Student</b><small>Check my stars, play and learn</small></button>
         <button data-act="enter" data-role="parent"><span>👪</span><b>Parent</b><small>Follow my child on the journey</small></button>
-      </div><p class="devnote">Everything is saved on this device only.</p></section>`;
+      </div><p class="devnote">Sign in to open your classroom or your child’s page.</p></section>`;
   }
 
   /* ---------- teacher ---------- */
@@ -140,6 +152,9 @@
       <button class="btn">Post to class</button></form><div class="posts">${postsHTML(c, true)}</div>`;
   }
   function boardHTML(c) {
+    if (linkedPoints(c)) return `${skyHTML(c, true)}
+      <section class="panel linked-stars"><div><h2>★ ClassGrove stars</h2><p>This board follows ClassGrove. Award stars there and they’ll appear here after the next refresh.</p></div><a class="btn" href="https://shafiphysika.github.io/point-party/" target="_blank" rel="noopener">Open ClassGrove ↗</a><button class="pill" data-act="refreshpoints">Refresh stars</button></section>
+      <div class="cards">${c.students.map(s => `<div class="card" data-sid="${esc(s.id)}"><button class="give" data-act="profile" data-sid="${esc(s.id)}">${avatar(s)}<span class="nm">${esc(s.name)}</span><span class="pts">${s.points}</span></button></div>`).join('')}</div>`;
     const skill = C.SKILLS.find(s => s.id === ui.skill) || C.SKILLS[0];
     return `${skyHTML(c, true)}
       <div class="skills" role="group" aria-label="Reason for the star">${C.SKILLS.map(s => `<button data-act="skill" data-id="${s.id}" aria-pressed="${s.id === skill.id}">${s.icon} ${s.label} <b>+${s.points}</b></button>`).join('')}</div>
@@ -714,10 +729,7 @@
   function whoHTML(title) {
     const codeForm = sb ? '<form class="panel form" data-form="famcode"><h2 class="h">Enter your family code</h2><label>Code from your teacher<input name="code" maxlength="12" autocomplete="off" autocapitalize="characters" required placeholder="ABCDE23456"></label><label class="check wide"><input type="checkbox" name="keep"> Remember the code on this device. Only tick this on your own phone or computer.</label><button class="btn">Open</button></form>' : '';
     const join = loginHTML(); if (roster || pinFor) return join;
-    if (!state.classes.length) return join + codeForm || '<p class="empty">Your teacher has not set up a class on this device yet.</p>';
-    const c = cls();
-    return `${join}${codeForm}<h2 class="h">${codeForm ? 'Or, on the class device: ' : ''}${title}</h2><label class="pick block">Class <select data-change="class">${state.classes.map(k => `<option value="${esc(k.id)}" ${k.id === c.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
-      <div class="cards">${c.students.map(s => `<div class="card"><button class="give" data-act="who" data-sid="${esc(s.id)}">${avatar(s)}<span class="nm">${esc(s.name)}</span></button></div>`).join('') || '<p class="empty">No students in this class yet.</p>'}</div>`;
+    return join + codeForm || '<p class="empty">Connect to the internet and sign in to open your class.</p>';
   }
   function studentHTML() {
     const c = cls(), s = student();
@@ -811,6 +823,7 @@
     return d;
   }
   const acts = {
+    refreshpoints() { refreshSchool().then(() => toast(cloud.status || 'ClassGrove stars refreshed.')).catch(() => toast('Could not refresh stars.')); },
     home() { ui.role = null; render(); enterAnim(); },
     enter(b) { ui.role = b.dataset.role; ui.tab = TABS[ui.role][0] ? TABS[ui.role][0][0] : ''; if (ui.role !== 'teacher') { ui.who = null; if (sb && ui.code) openFamily(ui.code, true); } if (!cls() && state.classes[0]) state.activeClass = state.classes[0].id; save(); render(); enterAnim(); },
     tab(b) { ui.tab = b.dataset.tab; save(); render(); enterAnim(); scrollTo(0, 0); },
@@ -881,7 +894,7 @@
     who(b) { ui.who = b.dataset.sid; save(); render(); },
     notme() { ui.who = null; ui.code = null; fam = null; famCode = null; famExtra = null; pinFor = null; pinTyped = ''; saveLocal(); render(); },
     signup(b) { signIn(b.form, true); },
-    async signout() { clearTimeout(syncT); await sb.auth.signOut(); Object.assign(cloud, { user: null, school: null, shared: [], base: null, codes: [], res: {}, moods: {}, logins: [], pins: [], fails: [], users: [], avatars: {}, coteachers: [], notes: [] }); render(); toast('Signed out. Your classes are still on this device.'); },
+    async signout() { clearTimeout(syncT); if (dlg.open) closeDlg(); Object.assign(cloud, { user: null, school: null, shared: [], base: null, codes: [], res: {}, moods: {}, logins: [], pins: [], fails: [], users: [], avatars: {}, coteachers: [], notes: [] }); render(); await sb.auth.signOut(); toast('Signed out.'); },
     async makecodes() {
       const c = cls(), rows = c.students.filter(s => !cloud.codes.some(k => k.class_id === c.id && k.student_id === s.id)).map(s => ({ code: newCode(), owner: cloud.school, class_id: c.id, student_id: s.id }));
       if (!rows.length) return toast('Everyone already has a code.');
@@ -1095,33 +1108,50 @@
   // Saves this device's copy. If another device or co-teacher saved first, both sets of changes are merged and saved again.
   async function push() {
     if (!cloud.user) return;
+    const user = cloud.user, school = cloud.school;
+    const current = () => cloud.user === user && cloud.school === school;
     for (let tries = 0; tries < 4; tries++) {
       const own = cloud.school === cloud.user.id;
       const { data, error } = own ? await sb.rpc('sky_save', { p_state: state, p_rev: cloud.rev }) : await sb.rpc('sky_save_shared', { p_owner: cloud.school, p_state: state, p_rev: cloud.rev });
+      if (!current()) return;
       if (error) return setStatus('Not saved online yet. Your changes are safe on this device.');
       if (data !== null) { cloud.rev = ui.rev = data; ui.dirty = false; ui.owner = cloud.user.id; ui.school = cloud.school; setBase(state); saveLocal(); setStatus('Saved online'); return; }
-      const fresh = await loadSchool(); if (fresh.error || !fresh.data) return setStatus('Could not reach online storage. Working from this device.');
+      const fresh = await loadSchool(); if (!current()) return;
+      if (fresh.error || !fresh.data) return setStatus('Could not reach online storage. Working from this device.');
       const server = C.normalize(fresh.data.state);
       state = C.mergeStates(getBase() || server, state, server); cloud.rev = fresh.data.rev; render();
     }
     setStatus('Busy saving. Your changes are safe on this device and will be sent again.');
   }
-  async function pull(force) {
+  async function pull() {
+    const user = cloud.user, school = cloud.school;
     const { data, error } = await loadSchool();
+    if (cloud.user !== user || cloud.school !== school) return;
     if (error) return setStatus('Could not reach online storage. Working from this device.');
-    if (!data) { if (cloud.school !== cloud.user.id) return setStatus('Those classes are no longer shared with you.'); cloud.rev = 0; return push(); } // first sign-in: this device becomes the online copy
-    if (!force && cloud.school === cloud.user.id && ui.owner !== cloud.user.id && state.classes.length && !confirm('This account already has classes saved online. Replace the classes on this device with them? Cancel keeps this device as it is and signs you out.')) return acts.signout();
+    if (!data) { if (cloud.school !== cloud.user.id) return setStatus('Those classes are no longer shared with you.'); state = C.emptyState(); cloud.rev = 0; return push(); }
     state = C.normalize(data.state); cloud.rev = ui.rev = data.rev; ui.dirty = false; ui.owner = cloud.user.id; ui.school = cloud.school; last = null; setBase(state); saveLocal(); setStatus('Saved online'); render();
   }
   async function openSchool(owner) {
     cloud.school = owner; cloud.base = null;
-    if (ui.owner === cloud.user.id && (ui.school || cloud.user.id) === owner && ui.dirty) { cloud.rev = ui.rev || 0; await push(); } else await pull(); // unsent edits from this device go up first
+    if (ui.owner === cloud.user.id && (ui.school || cloud.user.id) === owner && ui.dirty && getBase()) { cloud.rev = ui.rev || 0; await push(); } else await pull();
     if (cloud.user) { await loadCodes(); await loadExtras(); await loadLogins(); await loadNotes(); if (isOwner()) creditAll(); }
     render();
   }
+  async function refreshSchool() {
+    if (!staffReady() || ui.role !== 'teacher' || ui.dirty || dlg.open) return;
+    const user = cloud.user, school = cloud.school;
+    const { data, error } = await loadSchool();
+    if (cloud.user !== user || cloud.school !== school || ui.dirty || dlg.open) return;
+    if (error || !data) { setStatus('Could not refresh the school. Check your connection or class access.'); return; }
+    if (data.rev <= cloud.rev) return;
+    const active = state.activeClass;
+    state = C.normalize({ ...data.state, activeClass: active });
+    cloud.rev = ui.rev = data.rev; last = null; setBase(state); saveLocal(); setStatus('Saved online'); render();
+  }
   async function startSync(user) {
     cloud.user = user;
-    const { data } = await sb.rpc('sky_shared_schools'); cloud.shared = Array.isArray(data) ? data : [];
+    const { data } = await sb.rpc('sky_shared_schools'); if (cloud.user !== user) return;
+    cloud.shared = Array.isArray(data) ? data : [];
     const back = ui.school && (ui.school === user.id || cloud.shared.some(s => s.owner === ui.school)) ? ui.school : user.id;
     await openSchool(back);
   }
@@ -1200,10 +1230,18 @@
     groups(f) { const c = cls(), g = C.makeGroups(wheelPool(c).map(s => s.name), +f.n.value); $('#groupsout').innerHTML = g.map((m, i) => `<div style="--h:${i * 55 % 360}"><b>Group ${i + 1}</b>${m.map(esc).join('<br>')}</div>`).join(''); return false; },
   };
 
-  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && acts[b.dataset.act]) acts[b.dataset.act](b); });
-  document.addEventListener('submit', e => { const f = e.target, h = forms[f.dataset.form]; if (!h) return; e.preventDefault(); if (h(f) !== false) { save(); render(); } });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'), action = b?.dataset.act;
+    if (!action || b.disabled || !Object.hasOwn(acts, action)) return;
+    if (!signInActions.has(action) && !(action === 'signout' && cloud.user) && !(ui.role === 'teacher' ? staffReady() : fam)) return;
+    if (ui.role !== 'teacher' && !signInActions.has(action) && !familyActions.has(action)) return;
+    if (ui.role === 'parent' && ['mood','moodagain','mission','station','setplay'].includes(action)) return;
+    acts[action](b);
+  });
+  document.addEventListener('submit', e => { const f = e.target, name = f.dataset.form; if (!Object.hasOwn(forms, name)) return; e.preventDefault(); if (!signInForms.has(name) && !(ui.role === 'teacher' && staffReady())) return; if (forms[name](f) !== false) { save(); render(); } });
   document.addEventListener('change', async e => {
     const kind = e.target.dataset.change; if (kind !== 'mypic' && kind !== 'kidpic') return;
+    if (kind === 'mypic' ? !(ui.role === 'student' && famCode) : !(ui.role === 'teacher' && staffReady())) return;
     const file = e.target.files[0]; if (!file) return;
     let data; try { data = await shrinkImage(file, 192, 58000); } catch { return toast('That picture could not be used. Try another one.'); }
     if (kind === 'mypic') {
@@ -1214,16 +1252,17 @@
       if (error) return toast('The photo was not saved. ' + error.message); cloud.avatars[profileSid] = data; paintProfile(); render(); toast('Photo saved.');
     }
   });
-  document.addEventListener('change', e => { if (e.target.dataset.change === 'class') { state.activeClass = e.target.value; ui.who = ui.role === 'teacher' ? ui.who : null; last = null; save(); render(); } });
+  document.addEventListener('change', e => { if (e.target.dataset.change === 'class' && ui.role === 'teacher' && staffReady() && state.classes.some(c => c.id === e.target.value)) { state.activeClass = e.target.value; last = null; saveLocal(); render(); } });
   document.addEventListener('keydown', e => { if (!player || e.target.closest('input,textarea')) return; if (e.key === 'ArrowRight' && player.i < player.lesson.slides.length) acts.pnext(); if (e.key === 'ArrowLeft') acts.pprev(); });
   dlg.addEventListener('close', () => { endGame(); player = null; });
   dlg.addEventListener('click', e => { if (e.target === dlg && !dlg.classList.contains('player')) closeDlg(); });
   render();
   // While a teacher is signed in, stars earned on iPads and at home reach the board within a minute.
-  setInterval(async () => { if (!cloud.user || ui.role !== 'teacher' || document.hidden) return; await loadExtras(); if (creditAll() && !dlg.open) render(); }, 60000);
+  setInterval(async () => { if (!staffReady() || ui.role !== 'teacher' || document.hidden) return; await refreshSchool(); if (!staffReady()) return; await loadExtras(); if (staffReady() && creditAll() && !dlg.open) render(); }, 30000);
+  window.addEventListener('focus', () => { refreshSchool().catch(() => {}); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* works without offline support */ });
   if (sb) {
-    sb.auth.getSession().then(({ data }) => { if (data.session) startSync(data.session.user); });
+    sb.auth.getUser().then(({ data, error }) => { if (!error && data.user && !cloud.user) startSync(data.user); });
     if (ui.code && ui.role && ui.role !== 'teacher') openFamily(ui.code, true);
   }
 })();

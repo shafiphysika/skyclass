@@ -257,6 +257,7 @@
   const starsFor = r => { if (!r) return 0; const x = r.best / r.total; return x >= .9 ? 3 : x >= .7 ? 2 : x >= .5 ? 1 : 0; };
   // Turns new mission stars into class points once, so playing again only adds stars you improved.
   function creditStars(cls, packs, getResult, now = Date.now()) {
+    if (isClassGroveClass(cls)) return 0;
     let added = 0;
     for (const p of packs) {
       const stations = cls.assign.filter(a => a.pack === p.id); if (!stations.length) continue;
@@ -384,7 +385,9 @@
     return normalizeLesson({ title, subject, slides });
   }
 
+  const isClassGroveClass = cls => /^cg-[a-f0-9]{8}-[\w-]+$/.test(cls?.id || '');
   function award(cls, studentId, delta, reason, now = Date.now()) {
+    if (isClassGroveClass(cls)) return 0;
     const st = cls.students.find(s => s.id === studentId);
     if (!st) return null;
     const before = st.points;
@@ -454,5 +457,6 @@
   }
 
   const api = { uid, clip, today, SKILLS, BADGES, parseNames, newClass, newStudent, emptyState, normalize, normalizeLesson, cleanLink, cleanRepo, libraryFromTree, cleanLib, driveId, libUrl, MOODS, SET_GAME_IDS, mergeStates, SKILL_IDS, SKILLS4, CREW, normalizePack, parsePack, packText, packStation, speechScore, starsFor, creditStars, crewFor, wordsOf, normalizeSet, parseSetText, setText, spellTarget, quizQuestions, setGames, recordResult, mergeResult, moodsFor, parseLessonText, award, classTotal, badgesFor, nextBadge, pickFair, shuffle, makeGroups, attendanceRate, fromClassGrove, scoreQuiz };
+  api.isClassGroveClass = isClassGroveClass;
   if (typeof module === 'object' && module.exports) module.exports = api; else root.SkyCore = api;
 })(this);

@@ -579,3 +579,4 @@ i.dim { font-style: normal; filter: grayscale(1); opacity: .25; }
 .k-star { --k: #ffd84d; } .k-kind { --k: #ff8fcf; } .k-work { --k: #4dffa0; } .k-remind { --k: #ff9a4c; } .k-moment { --k: #2de2ff; }
 .mebtns { display: grid; gap: .5rem; justify-items: end; }
 .filepick { cursor: pointer; }
+.linked-stars{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:1rem 0}.linked-stars>div{flex:1 1 19rem}.linked-stars h2{margin:0}.linked-stars p{margin:.35rem 0 0}
