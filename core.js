@@ -137,7 +137,8 @@
       if (!path || path.length > 300 || /(^|\/)\.\.(\/|$)/.test(path) || !KINDS.includes(it.kind)) return null;
       return { path, kind: it.kind, title: clip(it.title, 80) || path, group: clip(it.group, 40) || 'General', size: int(it.size, 0, 1e10, 0) };
     }).filter(Boolean);
-    return { repo, branch, items, drive: driveId(l.drive) };
+    const hidden = [...new Set((Array.isArray(l.hidden) ? l.hidden : []).filter(path => typeof path === 'string' && path && path.length <= 300))].slice(0, 400);
+    return { repo, branch, items, drive: driveId(l.drive), hidden };
   }
   // Accepts a Google Drive folder link or a bare folder id; returns the id or ''.
   function driveId(v) {

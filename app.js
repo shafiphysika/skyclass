@@ -11,6 +11,9 @@
   let last = null, wheelUsed = {}, wheelRot = 0, wheelPick = null, player = null, stopGame = null;
   const selectedLearners = new Set();
   let lastSharedAward = null, awardPending = false, retryAward = null;
+  const libraryView = { query: '', kind: '', showHidden: false };
+  let schoolDecks = null;
+  let prepRun = null;
   const wonAt = {}; // class id -> goal already reached, so the party plays once
   const timer = { left: 300, total: 300, end: 0, tick: null };
 
@@ -102,7 +105,7 @@
 
   /* ---------- chrome ---------- */
   const TABS = {
-    teacher: [['today', '☀️', 'Today'], ['board', '⭐', 'Points'], ['attend', '✅', 'Attendance'], ['lessons', '📖', 'Lessons'], ['tools', '🎡', 'Tools'], ['games', '🎮', 'Games'], ['practice', '🎯', 'Practice'], ['library', '📚', 'Library'], ['sites', '🧭', 'Fun sites'], ['news', '📣', 'News'], ['setup', '⚙️', 'Classes']],
+    teacher: [['today', '☀️', 'Today'], ['board', '⭐', 'Points'], ['attend', '✅', 'Attendance'], ['lessons', '📖', 'Lessons'], ['library', '📚', 'Library'], ['prep', '✨', 'AI Prep'], ['tools', '🎡', 'Tools'], ['games', '🎮', 'Games'], ['practice', '🎯', 'Practice'], ['sites', '🧭', 'Fun sites'], ['news', '📣', 'News'], ['setup', '⚙️', 'Classes']],
     student: [['today', '☀️', 'Today'], ['me', '🌟', 'My stars'], ['practice', '🎯', 'Practice'], ['games', '🎮', 'Games'], ['lessons', '📖', 'Lessons'], ['library', '📚', 'Library'], ['news', '📝', 'Homework']],
     parent: [['today', '📘', 'Today'], ['progress', '🌱', 'Progress']],
   };
@@ -146,7 +149,7 @@
     return `<section class="today-hero today-teacher"><div><small>${esc(dayLabel())}</small><h1>Today</h1>${openedClass(c)}<p>${c.students.length ? 'Your class tools are ready.' : 'This class is ready for students.'}</p></div><span class="today-planet" aria-hidden="true">🪐</span></section>
       <div class="today-actions" aria-label="Teaching shortcuts">
       ${c.students.length ? todayAction('board','⭐','Quick points',`${C.classTotal(c)} class stars`) + todayAction('attend','✅','Take attendance',`${marked} of ${c.students.length} marked today`) : linkedPoints(c) ? `<a class="today-action" href="${CLASSGROVE}" target="_blank" rel="noopener"><span class="today-icon" aria-hidden="true">🏫</span><span><strong>Add students</strong><small>Open your class in ClassGrove</small></span><span class="today-arrow" aria-hidden="true">↗</span></a>` : todayAction('setup','🏫','Add students','Open the class list')}
-      ${todayAction('lessons','📖','Lessons','Prepare or present a lesson')}${todayAction('news','📝','Homework and news','Read or post an update')}</div>
+      ${todayAction('lessons','📖','Lessons','Prepare or present a lesson')}${todayAction('prep','✨','AI Prep','Draft a quiz, lesson or activity')}${todayAction('library','📚','Library','Find a teaching resource')}${todayAction('news','📝','Homework and news','Read or post an update')}</div>
       <div class="today-columns"><section class="today-panel"><h2>Latest homework</h2>${todayPosts(homework,'No homework posted in Skyclass yet.')}</section>${linkedPoints(c) ? `<section class="today-panel today-book"><h2>Daily Communication Book</h2><p>Write classwork, homework and reminders for families in your ClassGrove teacher overview.</p><a class="pill" href="${CLASSGROVE}" target="_blank" rel="noopener">Open ClassGrove ↗</a></section>` : ''}</div>`;
   }
   function studentToday(c,s) {
@@ -178,6 +181,7 @@
   function teacherHTML() {
     const c = cls();
     if (ui.tab === 'today') return teacherToday(c);
+    if (ui.tab === 'prep') return teacherPrep();
     if (ui.tab === 'setup' || (!c && !['sites', 'lessons', 'games', 'library', 'practice'].includes(ui.tab))) return setupHTML(c);
     if (ui.tab === 'practice') return practiceHTML(true);
     if (ui.tab === 'sites') return sitesHTML();
@@ -704,18 +708,110 @@
         <p class="best">${best[g.id] != null ? `Best: ${esc(best[g.id])} ${g.unit}` : 'Not played yet'}</p><button class="btn" data-act="game" data-id="${g.id}">Play</button></article>`).join('')}</div>`;
   }
   const LIB = { slides: ['📽️', 'Slides'], doc: ['📄', 'Document'], game: ['🎮', 'Game'], image: ['🖼️', 'Picture'], video: ['🎬', 'Video'] };
+  const BEITUN_DECKS = new Map([['question-words.pptx','Question Words'],['halloween.pptx','Halloween']]);
+  const BEITUN_COLLECTION = '51a51ccf-22c0-4209-a881-7467d6260a50';
+  const isBeitun = () => cls()?.id.startsWith('cg-0dc755df-') || /^Beitun\s*·/i.test(cls()?.name || '');
+
+  async function loadBeitun() {
+    const user = cloud.user;
+    const request = { user, loading: true, files: [] };
+    schoolDecks = request;
+    try {
+      const { data: schools, error } = await sb.from('pp_schools').select('id').ilike('name','Beitun%').limit(2);
+      if (error) throw error;
+      if (schools?.length !== 1) return;
+      request.folder = `${schools[0].id}/${BEITUN_COLLECTION}`;
+      const { data, error: storageError } = await sb.storage.from('pp-materials').list(request.folder,{limit:20});
+      if (storageError) throw storageError;
+      request.files = (data || []).filter(f => BEITUN_DECKS.has(f.name));
+    } catch { request.failed = true; }
+    finally {
+      request.loading = false;
+      if (schoolDecks === request && cloud.user === user && ui.role === 'teacher' && ui.tab === 'library' && isBeitun()) render();
+    }
+  }
+
+  function beitunLibrary() {
+    if (!isBeitun()) return '';
+    if (!schoolDecks || schoolDecks.user !== cloud.user) loadBeitun();
+    const d = schoolDecks;
+    const cards = [...BEITUN_DECKS].map(([name,title]) => {
+      const file = d.files.find(f => f.name === name);
+      return file ? `<article class="resource-card"><b>${esc(title)}</b><small>PowerPoint · ${((file.metadata?.size || 0)/1e6).toFixed(1)} MB</small><button type="button" class="pill" data-act="beitundownload" data-file="${esc(name)}">Download PowerPoint</button></article>` : '';
+    }).join('');
+    const message = d.loading ? 'Loading approved school files…' : d.failed ? 'Could not load school files.' : 'No files available to this account. Ask your school admin for materials access.';
+    return `<section class="today-panel library-school"><h2>Beitun Elementary School</h2><p>Private teacher library · Fall 2026 · Wednesday and Friday</p>${cards ? `<div class="resource-grid">${cards}</div>` : `<p role="status">${message}</p>`}${!d.loading ? '<button class="pill" data-act="beitunreload">Refresh collection</button>' : ''}</section>`;
+  }
+
+  function teacherPrep() {
+    return `<section class="today-hero today-teacher"><div><h1>AI Prep</h1><p>Draft English lessons, quizzes, classroom games and homework notes.</p></div><span class="today-planet" aria-hidden="true">✨</span></section>
+      <form class="today-panel form prep-form" data-form="aiprep">
+        <label class="wide">Topic<input name="topic" placeholder="Question words: who, what, where, when" maxlength="280" required></label>
+        <label>Draft type<select name="task"><option value="lesson">Lesson plan</option><option value="quiz">Quiz and answer key</option><option value="activity">Classroom game</option><option value="homework">Homework note</option></select></label>
+        <label>Level<select name="level"><option>Beginner</option><option>Elementary</option><option>Intermediate</option></select></label>
+        <label>Minutes<input name="minutes" type="number" value="20" min="5" max="90" required></label>
+        <div class="wide chips"><button type="submit" class="btn">Generate on this device</button><button type="button" class="pill" data-act="prepprompt">Prepare prompt</button><button type="button" class="pill" data-act="prepcancel" disabled>Cancel</button></div>
+        <p class="wide today-muted">Generation uses Chrome’s on-device AI where supported. Keep student details out of prompts and review each draft before using it.</p>
+        <p role="status" class="wide" id="prep-status"></p>
+        <label class="wide">Editable draft or prompt<textarea id="prep-output" rows="9" placeholder="Your draft will appear here."></textarea></label>
+        <div class="wide chips"><button type="button" class="pill" data-act="prepcopy">Copy text</button></div>
+      </form>`;
+  }
+
+  function preparePrompt(form) {
+    if (!form?.reportValidity()) return '';
+    const values = Object.fromEntries(new FormData(form));
+    if (!values.topic.trim()) {
+      form.querySelector('#prep-status').textContent = 'Add a lesson topic first.';
+      form.elements.topic.focus();
+      return '';
+    }
+    return SkyTeacherTools.prompt(values);
+  }
+
+  async function generatePrep(form) {
+    if (prepRun || !staffReady() || ui.role !== 'teacher') return;
+    const instructions = preparePrompt(form); if (!instructions) return;
+    const run = new AbortController(); prepRun = run;
+    const user = cloud.user;
+    const status = form.querySelector('#prep-status'), output = form.querySelector('#prep-output');
+    const generate = form.querySelector('[type=submit]'), cancel = form.querySelector('[data-act=prepcancel]');
+    const current = () => cloud.user === user && form.isConnected && ui.role === 'teacher';
+    generate.disabled = true; cancel.disabled = false; status.textContent = 'Checking on-device AI…';
+    try {
+      const draft = await SkyTeacherTools.draft(instructions,run.signal,message=>{if(current()) status.textContent = message;});
+      if (current() && !run.signal.aborted) { output.value = draft; status.textContent = draft ? 'Draft ready to review.' : 'No draft returned. Try a shorter topic.'; }
+    } catch (error) {
+      if (current()) {
+        if (run.signal.aborted) status.textContent = 'Generation cancelled.';
+        else { output.value = instructions; status.textContent = error.message || 'The model could not generate a draft. You can copy this prompt.'; }
+      }
+    } finally {
+      if (prepRun === run) prepRun = null;
+      generate.disabled = false; cancel.disabled = true;
+    }
+  }
+
+  function resourceResults(teacher) {
+    const lib = S().lib;
+    const hidden = new Set(lib.hidden || []);
+    const query = libraryView.query.trim().toLowerCase();
+    const items = lib.items.filter(it => (libraryView.showHidden && teacher || !hidden.has(it.path)) && (!libraryView.kind || it.kind === libraryView.kind) && `${it.title} ${it.group}`.toLowerCase().includes(query));
+    items.sort((a,b) => a.group.localeCompare(b.group) || a.title.localeCompare(b.title,undefined,{numeric:true}));
+    const groups = new Map();
+    for (const it of items) { if (!groups.has(it.group)) groups.set(it.group,[]); groups.get(it.group).push(it); }
+    return `<p class="today-muted" role="status">${items.length} ${items.length === 1 ? 'resource' : 'resources'}</p>${[...groups].map(([group,files]) => `<section class="sitegroup"><h3>${esc(group)}</h3><div class="resource-grid">${files.map(it => `<article class="resource-card"><button class="resource-open" data-act="libopen" data-path="${esc(it.path)}"><b>${LIB[it.kind][0]} ${esc(it.title)}</b><small>${LIB[it.kind][1]}${hidden.has(it.path) ? ' · Hidden' : ''}</small></button>${teacher && isOwner() ? `<button class="pill" data-act="libvisibility" data-path="${esc(it.path)}">${hidden.has(it.path) ? 'Restore' : 'Hide'}</button>` : ''}</article>`).join('')}</div></section>`).join('') || '<p class="empty">No resources match these filters.</p>'}`;
+  }
   function libraryHTML(teacher) {
-    const lib = S().lib, groups = {};
-    lib.items.forEach(it => (groups[it.group] = groups[it.group] || []).push(it));
-    const setup = teacher ? `<form class="panel form" data-form="librepo"><label class="wide">GitHub repository that holds your slides and games<input name="repo" value="${esc(lib.repo)}" placeholder="yourname/skyclass-library" required></label><button class="btn">Sync from GitHub</button>
-      <p class="hint wide">Put PowerPoints, PDFs, pictures and HTML games in a public GitHub repository, one folder per subject, then sync. Sync again after adding files. Everyone can see a public repository, so keep student details out of it.</p></form>
-      <form class="panel form" data-form="libdrive"><label class="wide">Google Drive folder for big slide files<input name="drive" value="${lib.drive ? 'https://drive.google.com/drive/folders/' + esc(lib.drive) : ''}" placeholder="https://drive.google.com/drive/folders/…"></label><button class="btn">Save folder</button>
-      <p class="hint wide">Share the folder as "Anyone with the link: Viewer", then paste its link. Files you add to the folder appear here by themselves. Leave empty to remove it.</p></form>` : '';
-    const drive = lib.drive ? `<section class="sitegroup"><h3>📽️ Slides</h3><iframe class="drive" src="https://drive.google.com/embeddedfolderview?id=${esc(lib.drive)}#grid" title="Slides folder" loading="lazy"></iframe><p class="hint">Tap a file to open it in Google Drive.</p></section>` : '';
-    return `<h2 class="h">Library</h2>${setup}${drive}${Object.keys(groups).sort().map(g => `<section class="sitegroup"><h3>${esc(g)}</h3><div class="sites">${groups[g].map(it => `<button class="site libitem" data-act="libopen" data-path="${esc(it.path)}"><b>${LIB[it.kind][0]} ${esc(it.title)}</b><small>${LIB[it.kind][1]}${it.size ? ', ' + (it.size / 1e6).toFixed(1) + ' MB' : ''}</small></button>`).join('')}</div></section>`).join('')
-      || (drive ? '' : `<p class="empty">${teacher ? 'No files yet. Add a Drive folder or sync a repository above.' : 'Your teacher has not added any files yet.'}</p>`)}`;
+    const lib = S().lib;
+    const setup = teacher && isOwner() ? `<details class="today-panel"><summary>Manage shared sources</summary><form class="form" data-form="librepo"><label class="wide">Public GitHub repository<input name="repo" value="${esc(lib.repo)}" placeholder="owner/repository" required></label><button class="btn">Sync from GitHub</button></form>
+      <form class="form" data-form="libdrive"><label class="wide">Google Drive folder link<input name="drive" value="${lib.drive ? 'https://drive.google.com/drive/folders/' + esc(lib.drive) : ''}" placeholder="https://drive.google.com/drive/folders/…"></label><button class="btn">Save folder</button></form><p>Use public sources only for items you want to share with students. Hide removes an item from Skyclass's library view and can be reversed here.</p></details>` : '';
+    return `<section class="today-hero"><div><h1>Library</h1><p>Teaching materials and classroom resources, grouped by subject folder.</p></div><span class="today-planet" aria-hidden="true">📚</span></section>${teacher ? beitunLibrary() : ''}<section class="today-panel"><h2>Shared resources</h2>${lib.drive ? `<p><a class="pill" href="https://drive.google.com/drive/folders/${esc(lib.drive)}" target="_blank" rel="noopener noreferrer">Open shared Drive folder ↗</a></p>` : ''}
+      <div class="resource-filters"><label>Search<input type="search" data-change="lib-search" value="${esc(libraryView.query)}" placeholder="Topic or title"></label><label>File type<select data-change="lib-kind"><option value="">All types</option>${Object.entries(LIB).map(([k,v])=>`<option value="${k}" ${libraryView.kind === k ? 'selected' : ''}>${v[1]}</option>`).join('')}</select></label>${teacher && isOwner() ? `<label class="check"><input type="checkbox" data-change="lib-hidden" ${libraryView.showHidden ? 'checked' : ''}> Show hidden</label>` : ''}</div><div id="lib-results">${resourceResults(teacher)}</div></section>${setup}`;
   }
   async function libSync(text) {
+    if (!staffReady() || ui.role !== 'teacher' || !isOwner()) return;
+    const user = cloud.user, school = cloud.school;
     const repo = C.cleanRepo(text); if (!repo) return toast('Write the repository as owner/name, for example yourname/skyclass-library.');
     try {
       const info = await fetch(`https://api.github.com/repos/${repo}`);
@@ -723,7 +819,9 @@
       if (!info.ok) throw new Error('github');
       const branch = (await info.json()).default_branch, tree = await fetch(`https://api.github.com/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
       if (!tree.ok) throw new Error('github');
-      state.lib = { repo, branch, items: C.libraryFromTree((await tree.json()).tree) }; state = C.normalize(state); save(); render();
+      const listing = await tree.json();
+      if (cloud.user !== user || cloud.school !== school || ui.role !== 'teacher') return;
+      state.lib = { repo, branch, items: C.libraryFromTree(listing.tree), drive:state.lib.drive, hidden:repo.toLowerCase() === state.lib.repo.toLowerCase() ? state.lib.hidden : [] }; state = C.normalize(state); save(); render();
       toast(`Library synced: ${state.lib.items.length} file${state.lib.items.length === 1 ? '' : 's'}.`);
     } catch { toast('GitHub could not be reached just now. Try again in a few minutes.'); }
   }
@@ -870,11 +968,41 @@
     return d;
   }
   const acts = {
+    beitunreload() { if (staffReady() && isBeitun() && !schoolDecks?.loading) { loadBeitun(); render(); } },
+    async beitundownload(button) {
+      const file = button.dataset.file, user = cloud.user, collection = schoolDecks;
+      if (!staffReady() || !isBeitun() || collection?.user !== user || !collection.files.some(f=>f.name === file) || !BEITUN_DECKS.has(file)) return;
+      button.disabled = true;
+      try {
+        const { data, error } = await sb.storage.from('pp-materials').download(`${collection.folder}/${file}`);
+        if (error || !data) throw error || Error('File not found');
+        if (cloud.user !== user || !staffReady()) return;
+        const href = URL.createObjectURL(data), link = document.createElement('a');
+        link.href = href; link.download = file; link.click(); setTimeout(()=>URL.revokeObjectURL(href),60000);
+      } catch { toast('The file could not be downloaded. Check your connection and school access.'); }
+      finally { button.disabled = false; }
+    },
+    libvisibility(button) {
+      if (!isOwner() || !state.lib.items.some(it=>it.path===button.dataset.path)) return;
+      const hidden = new Set(state.lib.hidden || []), key = button.dataset.path;
+      if (hidden.has(key)) hidden.delete(key); else hidden.add(key);
+      state.lib.hidden = [...hidden]; save(); render();
+    },
+    prepprompt(button) {
+      const form = button.form, value = preparePrompt(form);
+      if (value) { form.querySelector('#prep-output').value = value; form.querySelector('#prep-status').textContent = 'Prompt ready to copy.'; }
+    },
+    prepcancel() { prepRun?.abort(); },
+    async prepcopy(button) {
+      const output = button.form.querySelector('#prep-output'); if (!output.value) return;
+      try { await navigator.clipboard.writeText(output.value); toast('Copied.'); }
+      catch { output.focus(); output.select(); toast('Select Copy to copy the text.'); }
+    },
     retryshared() { const pending = retryAward?.request; if (pending?.p_class === cls()?.id) return awardShared(pending.p_skill,pending.p_students,pending.p_undo); },
     refreshpoints() { refreshSchool().then(() => toast(cloud.status || 'ClassGrove stars refreshed.')).catch(() => toast('Could not refresh stars.')); },
-    home() { ui.role = null; render(); enterAnim(); },
-    enter(b) { ui.role = b.dataset.role; ui.tab = TABS[ui.role][0] ? TABS[ui.role][0][0] : ''; if (ui.role !== 'teacher') { ui.who = null; if (sb && ui.code) openFamily(ui.code, true); } if (!cls() && state.classes[0]) state.activeClass = state.classes[0].id; save(); render(); enterAnim(); },
-    tab(b) { if (!TABS[ui.role]?.some(([id]) => id === b.dataset.tab)) return; ui.tab = b.dataset.tab; if (ui.role === 'teacher') saveLocal(); render(); enterAnim(); scrollTo(0, 0); },
+    home() { prepRun?.abort(); ui.role = null; render(); enterAnim(); },
+    enter(b) { Object.assign(libraryView, { query: '', kind: '', showHidden: false }); ui.role = b.dataset.role; ui.tab = TABS[ui.role][0] ? TABS[ui.role][0][0] : ''; if (ui.role !== 'teacher') { ui.who = null; if (sb && ui.code) openFamily(ui.code, true); } if (!cls() && state.classes[0]) state.activeClass = state.classes[0].id; save(); render(); enterAnim(); },
+    tab(b) { if (ui.tab === b.dataset.tab || !TABS[ui.role]?.some(([id]) => id === b.dataset.tab)) return; prepRun?.abort(); ui.tab = b.dataset.tab; if (ui.role === 'teacher') saveLocal(); render(); enterAnim(); scrollTo(0, 0); },
     game(b) {
       const g = SkyGames.list.find(x => x.id === b.dataset.id); if (!g) return;
       openDlg(`<div class="phead"><span>${g.icon} ${g.title}</span><button class="pill" data-act="closedlg">Close</button></div><div id="game" class="gamebox"></div><span></span>`, 'player');
@@ -882,6 +1010,7 @@
     },
     libopen(b) {
       const lib = S().lib, it = lib.items.find(x => x.path === b.dataset.path); if (!it) return;
+      if (lib.hidden?.includes(it.path) && !(ui.role === 'teacher' && libraryView.showHidden)) return;
       const u = C.libUrl(lib.repo, lib.branch, it), t = esc(it.title);
       const view = it.kind === 'slides' ? (it.size > 10e6 ? '<div class="slide"><span class="big">📽️</span><h2>Too big to preview</h2><p>Slide files over 10 MB cannot be shown here. Download it and open it in PowerPoint.</p></div>' : `<iframe class="viewer" src="${esc(u.office)}" title="${t}" allowfullscreen></iframe>`)
         : it.kind === 'game' ? `<iframe class="viewer" src="${esc(u.site)}" title="${t}" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock" allow="fullscreen"></iframe>`
@@ -943,7 +1072,7 @@
     who(b) { ui.who = b.dataset.sid; save(); render(); },
     notme() { ui.who = null; ui.code = null; fam = null; famCode = null; famExtra = null; pinFor = null; pinTyped = ''; saveLocal(); render(); },
     signup(b) { signIn(b.form, true); },
-    async signout() { clearTimeout(syncT); if (dlg.open) closeDlg(); selectedLearners.clear(); lastSharedAward = retryAward = null; Object.assign(cloud, { user: null, school: null, shared: [], base: null, codes: [], res: {}, moods: {}, logins: [], pins: [], fails: [], users: [], avatars: {}, coteachers: [], notes: [] }); render(); await sb.auth.signOut(); toast('Signed out.'); },
+    async signout() { prepRun?.abort(); schoolDecks = null; clearTimeout(syncT); if (dlg.open) closeDlg(); selectedLearners.clear(); lastSharedAward = retryAward = null; Object.assign(cloud, { user: null, school: null, shared: [], base: null, codes: [], res: {}, moods: {}, logins: [], pins: [], fails: [], users: [], avatars: {}, coteachers: [], notes: [] }); render(); await sb.auth.signOut(); toast('Signed out.'); },
     async makecodes() {
       const c = cls(), rows = c.students.filter(s => !cloud.codes.some(k => k.class_id === c.id && k.student_id === s.id)).map(s => ({ code: newCode(), owner: cloud.school, class_id: c.id, student_id: s.id }));
       if (!rows.length) return toast('Everyone already has a code.');
@@ -1187,10 +1316,10 @@
     render();
   }
   async function refreshSchool() {
-    if (!staffReady() || ui.role !== 'teacher' || ui.dirty || dlg.open) return;
+    if (!staffReady() || ui.role !== 'teacher' || ui.tab === 'prep' || ui.dirty || dlg.open) return;
     const user = cloud.user, school = cloud.school;
     const { data, error } = await loadSchool();
-    if (cloud.user !== user || cloud.school !== school || ui.dirty || dlg.open) return;
+    if (cloud.user !== user || cloud.school !== school || ui.tab === 'prep' || ui.dirty || dlg.open) return;
     if (error || !data) { setStatus('Could not refresh the school. Check your connection or class access.'); return; }
     if (data.rev <= cloud.rev) return;
     const active = state.activeClass;
@@ -1325,7 +1454,8 @@
       if (names.length < 2) return toast('Write at least two team names, separated by commas.'), false;
       c.race = { teams: names.map(n => ({ name: n, score: (old.teams.find(t => t.name === n) || {}).score || 0 })), target: +f.target.value }; state = C.normalize(state); toast('Teams saved.'); },
     librepo(f) { libSync(f.repo.value); return false; },
-    libdrive(f) { const id = C.driveId(f.drive.value); if (f.drive.value.trim() && !id) return toast('That does not look like a Drive folder link. Copy it from the folder\'s Share button.'), false; state.lib.drive = id; toast(id ? 'Drive folder saved.' : 'Drive folder removed.'); },
+    libdrive(f) { if (!isOwner()) return false; const id = C.driveId(f.drive.value); if (f.drive.value.trim() && !id) return toast('That does not look like a Drive folder link. Copy it from the folder\'s Share button.'), false; state.lib.drive = id; toast(id ? 'Drive folder saved.' : 'Drive folder removed.'); },
+    aiprep(f) { generatePrep(f).catch(()=>toast('Could not prepare a draft. Check the topic and try again.')); return false; },
     famcode(f) { openFamily(f.code.value.trim().toUpperCase(), false, f.keep.checked); return false; },
     groups(f) { const c = cls(), g = C.makeGroups(wheelPool(c).map(s => s.name), +f.n.value); $('#groupsout').innerHTML = g.map((m, i) => `<div style="--h:${i * 55 % 360}"><b>Group ${i + 1}</b>${m.map(esc).join('<br>')}</div>`).join(''); return false; },
   };
@@ -1339,6 +1469,16 @@
     acts[action](b);
   });
   document.addEventListener('submit', e => { const f = e.target, name = f.dataset.form; if (!Object.hasOwn(forms, name)) return; e.preventDefault(); if (!signInForms.has(name) && !(ui.role === 'teacher' && staffReady())) return; if (forms[name](f) !== false) { save(); render(); } });
+  function updateLibraryFilters(field) {
+    const results = $('#lib-results'); if (!results) return;
+    if (field.dataset.change === 'lib-search') libraryView.query = field.value.slice(0,100);
+    else if (field.dataset.change === 'lib-kind') libraryView.kind = field.value;
+    else if (field.dataset.change === 'lib-hidden') libraryView.showHidden = field.checked;
+    else return;
+    results.innerHTML = resourceResults(ui.role === 'teacher');
+  }
+  document.addEventListener('input', e => { if (e.target.dataset.change === 'lib-search') updateLibraryFilters(e.target); });
+  document.addEventListener('change', e => { if (['lib-kind','lib-hidden'].includes(e.target.dataset.change)) updateLibraryFilters(e.target); });
   document.addEventListener('change', async e => {
     const kind = e.target.dataset.change; if (kind !== 'mypic' && kind !== 'kidpic') return;
     if (kind === 'mypic' ? !(ui.role === 'student' && famCode) : !(ui.role === 'teacher' && staffReady())) return;
@@ -1366,7 +1506,7 @@
   dlg.addEventListener('click', e => { if (e.target === dlg && !dlg.classList.contains('player')) closeDlg(); });
   render();
   // While a teacher is signed in, stars earned on iPads and at home reach the board within a minute.
-  setInterval(async () => { if (!staffReady() || ui.role !== 'teacher' || document.hidden) return; await refreshSchool(); if (!staffReady()) return; await loadExtras(); if (staffReady() && creditAll() && !dlg.open) render(); }, 30000);
+  setInterval(async () => { if (!staffReady() || ui.role !== 'teacher' || ui.tab === 'prep' || document.hidden) return; await refreshSchool(); if (!staffReady()) return; await loadExtras(); if (staffReady() && creditAll() && !dlg.open && ui.tab !== 'prep') render(); }, 30000);
   window.addEventListener('focus', () => { refreshSchool().catch(() => {}); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* works without offline support */ });
   if (sb) {
