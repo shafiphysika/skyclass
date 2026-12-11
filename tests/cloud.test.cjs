@@ -38,16 +38,35 @@ test('teachers are isolated, saves are revision-checked, family codes show one c
     assert.equal((await q('select public.sky_save($1,1) r', [{ classes: [] }]))[0].r, null, 'stale save must not overwrite');
     assert.equal((await q('select state from public.sky_schools'))[0].state.classes.length, 1);
     await q("insert into public.sky_codes(code,class_id,student_id) values ('ABCDEFGH23','c1','s1')");
+    const issue = async (kind = null, rotate = false) => (await q("select public.sky_issue_passes('c1','s1',$1,$2) n", [kind, rotate]))[0].n;
+    assert.equal(await issue(), 2);
+    assert.equal(await issue(), 0, 'issuing again keeps both passes');
+    const codes = async () => Object.fromEntries((await q("select kind,code from public.sky_codes where student_id='s1'")).map(x=>[x.kind,x.code]));
+    const old = await codes();
+    assert.equal(await issue('parent', true), 1);
+    const active = await codes();
+    assert.notEqual(active.parent, old.parent);
+    assert.equal(active.student, old.student);
     await assert.rejects(q("insert into public.sky_codes(code,class_id,student_id) values ('short','c1','s2')"), /check/);
     await assert.rejects(q("insert into public.sky_codes(code,owner,class_id,student_id) values ('ZZZZZZZZ99',$1,'c1','s2')", [T2]), /row-level security/);
 
     await as(T2);
+    assert.equal(await issue(), 0, 'another account cannot issue for this class');
     assert.equal((await q('select * from public.sky_schools')).length, 0, 'other teacher sees no school');
     assert.equal((await q('select * from public.sky_codes')).length, 0, 'other teacher sees no codes');
     assert.equal((await db.query("update public.sky_schools set state='{}'")).affectedRows, 0);
     assert.equal((await db.query('delete from public.sky_codes')).affectedRows, 0);
 
     await as(null);
+    await assert.rejects(issue(), /permission denied/);
+    const family = async code => (await q('select public.sky_family_view($1) data',[code]))[0].data;
+    assert.equal(await family(old.parent), null);
+    assert.equal((await family(active.parent)).access, 'parent');
+    assert.equal((await family(active.student)).access, 'student');
+    assert.equal((await family(active.parent)).student.id, 's1');
+    assert.equal((await q("select public.sky_family_play($1,'a1',5,5) ok",[active.parent]))[0].ok, false);
+    assert.equal((await q("select public.sky_family_checkin($1,current_date,5) ok",[active.parent]))[0].ok, false);
+    assert.equal((await q("select public.sky_family_avatar($1,'') ok",[active.parent]))[0].ok, false);
     await assert.rejects(q('select * from public.sky_schools'), /permission denied/);
     await assert.rejects(q('select * from public.sky_codes'), /permission denied/);
     await assert.rejects(q('select public.sky_save($1,0)', [school]), /permission denied/);
@@ -146,5 +165,29 @@ test('teachers are isolated, saves are revision-checked, family codes show one c
     await as(T1); await q("delete from public.sky_codes where code='ABCDEFGH23'");
     await as(null);
     assert.equal((await q("select public.sky_family_view('ABCDEFGH23') v"))[0].v, null, 'revoked code stops working');
+
+    await db.exec(`reset role;
+      update auth.users set email='shafiphysika@gmail.com', email_confirmed_at=now() where id='${T1}';
+      create table public.pp_school_state(school_id uuid, data jsonb);
+      create table public.pp_communication_entries(school_id uuid, class_id text, entry_date date, classwork text,
+        homework text, homework_due date, reminders text, teacher_name text, textbook text, published boolean);
+      insert into public.pp_school_state values ('aaaaaaaa-0000-0000-0000-000000000000', '{"roster":{"10":{"names":["Ali"]},"11":{"names":["Sara"]}}}');
+      insert into public.pp_communication_entries values
+        ('aaaaaaaa-0000-0000-0000-000000000000','10','2026-01-01','Read page 2','Write a sentence',null,'Bring a pen','Teacher Kim','Book A',true),
+        ('aaaaaaaa-0000-0000-0000-000000000000','10','2026-01-02','Private draft','',null,'','','',false),
+        ('aaaaaaaa-0000-0000-0000-000000000000','11','2026-01-01','Other class','',null,'','','',true);
+    `);
+    await q("update public.sky_schools set state=$1 where owner=$2", [{classes:[
+      {id:'cg-aaaaaaaa-10', students:[{id:'cg-aaaaaaaa-10-1',name:'Ali'}]},
+      {id:'cg-aaaaaaaa-11', students:[{id:'cg-aaaaaaaa-11-1',name:'Different seat'}]},
+    ]}, T1]);
+    await as(T1);
+    for (const id of ['cg-aaaaaaaa-10','cg-aaaaaaaa-11']) await q('select public.sky_issue_passes($1)', [id]);
+    const bookCodes = await q("select class_id,code from public.sky_codes where class_id like 'cg-%' and kind='parent' order by class_id");
+    await as(null);
+    const book = async code => (await q('select public.sky_daily_book($1) entries',[code]))[0].entries;
+    assert.deepEqual((await book(bookCodes[0].code)).map(e=>[e.classwork,e.homework,e.teacher_name]), [['Read page 2','Write a sentence','Teacher Kim']]);
+    assert.deepEqual(await book(bookCodes[1].code), [], 'a stale roster seat is ineligible');
+    assert.deepEqual(await book(old.parent), [], 'revoked codes cannot read entries');
   } finally { await db.close(); }
 });

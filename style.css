@@ -56,6 +56,18 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .resource-card small { opacity: .8; }
 .prep-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
 .prep-form textarea { width: 100%; resize: vertical; font-size: 1rem; line-height: 1.5; }
+.pass-row { padding: .6rem .8rem; border-radius: .7rem; border: 1px solid #dce6d9; }
+.pass-row summary { cursor: pointer; font-weight: 700; padding: .35rem 0; }
+.pass-row summary small { margin-inline-start: .45rem; font-weight: 500; }
+.pass-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .7rem; margin-top: .6rem; }
+.pass-card { display: grid; justify-items: center; max-width: 30rem; text-align: center; margin: 0; }
+.pass-card img { display: block; width: min(14.5rem, 100%); height: auto; }
+.pass-card code, .pass-row code { overflow-wrap: anywhere; font-size: 1rem; }
+.daily-book label { max-width: 21rem; margin-bottom: .85rem; }
+.daily-entry { margin-bottom: .75rem; }
+.daily-entry header { font-weight: 800; margin-bottom: .7rem; }
+.daily-entry h3 { margin: 0 0 .3rem; font-size: 1rem; }
+.daily-entry .book-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 label { display: grid; gap: .25rem; font-weight: 700; font-size: .95rem; }
 input, select, textarea { background: #fff; border: 2.5px solid var(--line); border-radius: 14px; padding: .5rem .7rem; width: 100%; font-weight: 500; }
 input:focus, select:focus, textarea:focus { border-color: var(--sky-deep); outline: none; }

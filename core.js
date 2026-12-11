@@ -63,7 +63,8 @@
         for (const [sid, v] of Object.entries(map)) if (ids.has(sid) && (v === 'p' || v === 'a' || v === 'l')) cls.attendance[day][sid] = v;
       }
       cls.posts = (Array.isArray(c && c.posts) ? c.posts : []).slice(-100).map(p => ({
-        id: typeof (p && p.id) === 'string' ? clip(p.id, 40) : uid(), kind: p && p.kind === 'homework' ? 'homework' : 'news',
+        id: typeof (p && p.id) === 'string' ? clip(p.id, 40) : uid(), kind: ['homework','classwork'].includes(p?.kind) ? p.kind : 'news',
+        day: /^\d{4}-\d{2}-\d{2}$/.test(p?.day) ? p.day : '', teacher: clip(p?.teacher, 80),
         text: String((p && p.text) || '').slice(0, MAX_TEXT), due: /^\d{4}-\d{2}-\d{2}$/.test(p && p.due) ? p.due : '', t: int(p && p.t, 0, 9e15, Date.now()),
       })).filter(p => p.text.trim());
       cls.goal = { target: int(c && c.goal && c.goal.target, 10, 100000, 300), reward: clip(c && c.goal && c.goal.reward, 60) || 'Game time' };

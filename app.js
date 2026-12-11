@@ -25,15 +25,18 @@
   const linkedPoints = c => C.isClassGroveClass(c);
   const signInActions = new Set(['home','enter','signup','pinback','pinkey','pinclear','rosterout','rosterpick','classpick','notme']);
   const signInForms = new Set(['signin','famcode','classlogin','userlogin']);
-  const familyActions = new Set(['tab','game','libopen','closedlg','play','pprev','pnext','answer','vote','notephoto','readstory','backmission','mission','station','setplay','mood','moodagain']);
+  const familyActions = new Set(['tab','game','libopen','closedlg','play','pprev','pnext','answer','vote','notephoto','readstory','backmission','mission','station','setplay','mood','moodagain','refreshfamily']);
   let famExtra = null; // photo, username and notes for the child a code or username opened
   const PIN_PICS = ['🐶', '🐱', '🦊', '🐼', '🐸', '🐵', '🦁', '🐰'];
   let roster = null, pinFor = null, pinTyped = ''; // iPad login in progress
   let fam = null, famCode = null, syncT; // fam: the read-only school a family code unlocked; famCode stays in memory only
+  let familyRequest = 0, familyDay = '', familyBook = [], familyBookError = false;
 
   function saveLocal() {
-    if (!staffReady()) return;
-    try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(UIKEY, JSON.stringify(ui)); }
+    try {
+      if (staffReady()) localStorage.setItem(KEY, JSON.stringify(state));
+      if (staffReady() || ui.role !== 'teacher') localStorage.setItem(UIKEY, JSON.stringify(ui));
+    }
     catch { toast('This device is out of storage. Download a backup from Classes now.'); }
   }
   function save() { if (!staffReady() || ui.role !== 'teacher') return; ui.dirty = true; saveLocal(); setStatus('Saving…'); clearTimeout(syncT); syncT = setTimeout(push, 1200); }
@@ -96,9 +99,9 @@
     sky.style.setProperty('--lift', lift); sky.classList.toggle('won', lift >= 1); $('#kstring').setAttribute('d', stringPath(lift)); $('#skytext').innerHTML = skyText(c);
   }
   const postsHTML = (c, canDelete) => c.posts.length ? c.posts.slice().reverse().map(p => `<article class="post ${p.kind}">
-      <span class="tag">${p.kind === 'homework' ? '📝 Homework' : '📣 News'}</span>
+      <span class="tag">${{ homework: '📝 Homework', classwork: '📚 Classwork', news: '📣 News' }[p.kind]}</span>
       <p>${esc(p.text).replace(/\n/g, '<br>')}</p>
-      <small>${niceDate(p.t)}${p.due ? ', due ' + niceDate(p.due + 'T12:00') : ''}</small>
+      <small>${niceDate(p.day ? p.day+'T12:00' : p.t)}${p.teacher ? ' · '+esc(p.teacher) : ''}${p.due ? ', due ' + niceDate(p.due + 'T12:00') : ''}</small>
       ${canDelete ? `<button class="x" data-act="delpost" data-id="${esc(p.id)}" aria-label="Delete post">✕</button>` : ''}</article>`).join('')
     : '<p class="empty">Nothing posted yet.</p>';
   const badgesHTML = pts => C.BADGES.map(b => `<span class="badge ${pts >= b.at ? 'got' : ''}" title="${b.at} stars"><b>${b.icon}</b>${esc(b.label)}<small>${b.at}</small></span>`).join('');
@@ -106,8 +109,8 @@
   /* ---------- chrome ---------- */
   const TABS = {
     teacher: [['today', '☀️', 'Today'], ['board', '⭐', 'Points'], ['attend', '✅', 'Attendance'], ['lessons', '📖', 'Lessons'], ['library', '📚', 'Library'], ['prep', '✨', 'AI Prep'], ['tools', '🎡', 'Tools'], ['games', '🎮', 'Games'], ['practice', '🎯', 'Practice'], ['sites', '🧭', 'Fun sites'], ['news', '📣', 'News'], ['setup', '⚙️', 'Classes']],
-    student: [['today', '☀️', 'Today'], ['me', '🌟', 'My stars'], ['practice', '🎯', 'Practice'], ['games', '🎮', 'Games'], ['lessons', '📖', 'Lessons'], ['library', '📚', 'Library'], ['news', '📝', 'Homework']],
-    parent: [['today', '📘', 'Today'], ['progress', '🌱', 'Progress']],
+    student: [['today', '☀️', 'Today'], ['me', '🌟', 'My stars'], ['practice', '🎯', 'Practice'], ['games', '🎮', 'Games'], ['lessons', '📖', 'Lessons'], ['library', '📚', 'Library'], ['news', '📝', 'Daily book']],
+    parent: [['today', '📘', 'Today'], ['news', '📝', 'Daily book'], ['progress', '🌱', 'Progress']],
   };
   function render() {
     document.body.dataset.role = ui.role || 'home';
@@ -142,6 +145,37 @@
   function todayPosts(rows, empty) {
     return rows.length ? rows.map(p => `<article class="today-post"><p>${esc(p.text)}</p><small>Posted ${esc(niceDate(p.t))}${p.due ? ' · Due '+esc(niceDate(p.due+'T12:00')) : ''}</small></article>`).join('') : `<p class="today-muted">${empty}</p>`;
   }
+  function latestFamilyHomework(c, limit) {
+    const synced = familyBook.filter(e=>e.homework).map(e=>({text:e.homework,t:Date.parse(e.entry_date+'T12:00'),due:e.homework_due}));
+    return [...latestPosts(c,'homework',limit), ...synced].sort((a,b)=>b.t-a.t).slice(0,limit);
+  }
+  function dailyBook(c, s) {
+    const today = C.today();
+    const postDay = p => p.day || C.today(new Date(p.t));
+    const validDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today;
+    const days = [...new Set([today, ...familyBook.map(e=>e.entry_date), ...c.posts.map(postDay),
+      ...Object.keys(c.attendance), ...Object.keys(c.checkin), ...s.log.map(l=>C.today(new Date(l.t))),
+      ...Object.values(c.results).map(r=>r[s.id]?.t).filter(Boolean).map(t=>C.today(new Date(t)))])]
+      .filter(validDay).sort().reverse();
+    const day = days.includes(familyDay) ? familyDay : today;
+    const entries = familyBook.filter(e=>e.entry_date === day);
+    const posts = c.posts.filter(p=>postDay(p) === day);
+    const attendance = c.attendance[day]?.[s.id];
+    const awards = s.log.filter(l=>C.today(new Date(l.t)) === day);
+    const practice = c.assign.map(a=>({ label: a.pack ? packById(a.pack)?.title : setById(a.setId)?.title, result: c.results[a.id]?.[s.id] }))
+      .filter(x=>x.result?.t && C.today(new Date(x.result.t)) === day);
+    const field = (title, value) => value ? `<div><h3>${title}</h3><p class="book-text">${esc(value)}</p></div>` : '';
+    return `<section class="today-panel daily-book"><div class="bar"><h2>Daily Communication Book</h2><button class="pill" data-act="refreshfamily">Refresh</button></div>
+      <p>Check what to write in your paper communication book, and see your progress for each recorded class day.</p>
+      <label>Class date<select data-change="family-day">${days.map(d=>`<option value="${d}" ${d === day ? 'selected' : ''}>${d === today ? 'Today · ' : ''}${esc(niceDate(d+'T12:00'))}</option>`).join('')}</select></label>
+      ${familyBookError ? '<p role="status">ClassGrove updates could not be loaded. Tap Refresh to try again.</p>' : ''}
+      ${entries.map(e=>`<article class="today-post daily-entry"><header>${e.teacher_name ? esc(e.teacher_name) : 'Class update'}${e.textbook ? ' · '+esc(e.textbook) : ''}</header><div class="today-columns">${field('Classwork / 上課進度',e.classwork)}${field('Homework / 家庭作業',e.homework)}${field('Notes and events / 備註',e.reminders)}</div>${e.homework_due ? `<small>Homework due ${esc(niceDate(e.homework_due+'T12:00'))}</small>` : ''}</article>`).join('')}
+      ${posts.length ? `<div class="posts">${postsHTML({posts},false)}</div>` : entries.length ? '' : '<p class="empty">No classwork, homework or news posted for this date.</p>'}
+      <h3>Progress for this day</h3><p><strong>Attendance</strong> · ${{p:'Present',l:'Late',a:'Away'}[attendance] || 'No mark recorded'}</p>
+      ${awards.length ? `<ul class="log">${awards.slice().reverse().map(l=>`<li><b>${l.d > 0 ? '+' : ''}${l.d}</b> ${esc(l.r || 'Stars')}</li>`).join('')}</ul>` : '<p class="today-muted">No star activity recorded for this date.</p>'}
+      ${practice.length ? `<ul class="log">${practice.map(x=>`<li>${esc(x.label || 'Practice')} · Best ${x.result.best} of ${x.result.total}</li>`).join('')}</ul>` : ''}
+      </section>`;
+  }
   function teacherToday(c) {
     if (!c) return `<section class="today-hero today-teacher"><div><small>${esc(dayLabel())}</small><h1>Today</h1><p>Open your classes to set up your teaching day.</p></div><span class="today-planet" aria-hidden="true">🪐</span></section><div class="today-actions">${todayAction('setup','🏫','Open Classes','Create or choose a class')}${todayAction('lessons','📖','Prepare a lesson','Open your lesson library')}</div>`;
     const marked = c.students.filter(s => (c.attendance[C.today()] || {})[s.id]).length;
@@ -157,12 +191,12 @@
     const next = C.nextBadge(s.points);
     return `<section class="today-hero today-student"><div><small>${esc(dayLabel())}</small><h1>Hi, ${esc(s.name.split(' ')[0])}!</h1>${openedClass(c)}<p>${count ? 'Ready for your next mission?' : 'Ready to play and learn?'}</p></div><span class="today-planet" aria-hidden="true">🚀</span></section>
       <div class="today-actions" aria-label="Learning shortcuts">${todayAction('practice','🎯','My practice',count ? `${count} ${count===1?'activity':'activities'} to try` : 'Open practice and story missions')}${todayAction('me','⭐','My stars',`${s.points} stars${next ? ' · Next badge: '+next.label : ''}`)}${todayAction('news','📝','Homework','See what to do at home')}${todayAction('games','🎮','Class games','Pick a game to play')}</div>
-      <section class="today-panel"><h2>Latest homework</h2>${todayPosts(latestPosts(c,'homework',1),'No homework posted in Skyclass yet.')}</section><button class="pill today-signout" data-act="notme">Sign out</button>`;
+      <section class="today-panel"><h2>Latest homework</h2>${todayPosts(latestFamilyHomework(c,1),'No homework posted yet.')}</section><button class="pill today-signout" data-act="notme">Sign out</button>`;
   }
   function parentToday(c,s) {
     return `<div class="today-family"><section class="today-hero today-parent"><div><small>${esc(dayLabel())}</small><h1>Today with ${esc(s.name)}</h1>${openedClass(c)}</div><button class="pill" data-act="notme">Sign out</button></section>
-      <div class="today-columns"><section class="today-panel"><h2>Homework in Skyclass</h2>${todayPosts(latestPosts(c,'homework',3),'No homework posted in Skyclass yet.')}</section>
-      <section class="today-panel today-book"><h2>Daily Communication Book</h2><p>Sign in to ClassGrove to read dated classwork, homework, and the teacher’s notes. Parents can connect LINE updates from their child’s page when the school enables them.</p><a class="pill" href="${CLASSGROVE}#family" target="_blank" rel="noopener">Open ClassGrove family sign-in ↗</a></section></div>
+      <div class="today-columns"><section class="today-panel"><h2>Latest homework</h2>${todayPosts(latestFamilyHomework(c,3),'No homework posted yet.')}</section>
+      <section class="today-panel today-book"><h2>Daily Communication Book</h2><p>See dated classwork, homework, teacher notes and your child’s progress.</p><button class="pill" data-act="tab" data-tab="news">Open daily book →</button> <a class="pill" href="${CLASSGROVE}#family" target="_blank" rel="noopener">ClassGrove and LINE ↗</a></section></div>
       <div class="today-columns"><section class="today-panel"><h2>Class news</h2>${todayPosts(latestPosts(c,'news',2),'No class news posted yet.')}</section><section class="today-panel"><h2>Learning progress</h2><p><strong>${s.points}</strong> stars earned</p><button class="pill" data-act="tab" data-tab="progress">See attendance, badges and practice →</button></section></div></div>`;
   }
   function homeHTML() {
@@ -193,7 +227,8 @@
     if (ui.tab === 'attend') return attendHTML(c);
     if (ui.tab === 'tools') return toolsHTML(c);
     return `<h2 class="h">News and homework for ${esc(c.name)}</h2>
-      <form class="panel form" data-form="post"><label>Type<select name="kind"><option value="news">News</option><option value="homework">Homework</option></select></label>
+      <form class="panel form" data-form="post"><label>Type<select name="kind"><option value="news">News</option><option value="classwork">Classwork</option><option value="homework">Homework</option></select></label>
+      <label>Class date<input type="date" name="day" value="${C.today()}" required></label>
       <label>Due date (homework)<input type="date" name="due"></label>
       <label class="wide">Message<textarea name="text" rows="3" maxlength="2000" required placeholder="Bring your library book on Thursday."></textarea></label>
       <button class="btn">Post to class</button></form><div class="posts">${postsHTML(c, true)}</div>`;
@@ -355,6 +390,11 @@
     pinFor = null; await openFamily(data, false, !!who.keep);
   }
   const isOwner = () => cloud.user && cloud.school === cloud.user.id;
+  const passLink = pass => {
+    const url = new URL(location.pathname, location.origin);
+    url.hash = `${pass.kind}=${pass.code}`;
+    return url.href;
+  };
   function ipadHTML(c) {
     if (!cloud.user || !c || !c.students.length) return '';
     const login = cloud.logins.find(l => l.class_id === c.id), pins = cloud.pins.filter(p => p.class_id === c.id), missing = c.students.filter(s => !pins.some(p => p.student_id === s.id)).length;
@@ -858,30 +898,36 @@
     if (!cloud.user) return `<section class="panel"><h3>Save online and share with families</h3><p>Sign in to keep your classes online and to give each family a code for their own devices.</p>
       <form data-form="signin" class="form"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>Password<input type="password" name="password" autocomplete="current-password" minlength="8" required></label>
       <button class="btn">Sign in</button><button type="button" class="pill" data-act="signup">Create account</button></form></section>`;
-    const row = s => { const k = cloud.codes.find(x => x.class_id === c.id && x.student_id === s.id);
-      return `<div class="row"><span class="nm">${esc(s.name)}</span>${k ? `<code>${esc(k.code)}</code><button class="pill" data-act="copycode" data-code="${esc(k.code)}">Copy</button>` : ''}<button class="pill" data-act="recode" data-sid="${esc(s.id)}">${k ? 'New code' : 'Make code'}</button></div>`; };
+    const row = s => {
+      const passes = cloud.codes.filter(x => x.class_id === c.id && x.student_id === s.id);
+      return `<details class="pass-row"><summary>${esc(s.name)} <small>${passes.filter(x=>x.kind !== 'legacy').length}/2 passes</small></summary><div class="pass-grid">${['parent','student'].map(kind=>{
+        const pass = passes.find(p=>p.kind === kind);
+        return `<div class="resource-card"><b>${kind === 'parent' ? '👪 Parent pass' : '🎒 Student pass'}</b>${pass ? `<code>${esc(pass.code)}</code><div class="chips"><button class="pill" data-act="showpass" data-code="${esc(pass.code)}">QR and link</button><button class="pill" data-act="recode" data-kind="${kind}" data-sid="${esc(s.id)}" data-rotate="true">Replace</button></div>` : `<button class="pill" data-act="recode" data-kind="${kind}" data-sid="${esc(s.id)}">Create pass</button>`}</div>`;
+      }).join('')}</div>${passes.some(p=>p.kind === 'legacy') ? `<p class="hint">An older shared code is still active. <button class="pill" data-act="retirecode" data-sid="${esc(s.id)}">Retire shared code</button></p>` : ''}</details>`;
+    };
     const schools = cloud.shared.length ? `<div class="chips"><button class="${isOwner() ? 'btn' : 'pill'}" data-act="school" data-owner="${esc(cloud.user.id)}">My classes</button>${cloud.shared.map(s => `<button class="${cloud.school === s.owner ? 'btn' : 'pill'}" data-act="school" data-owner="${esc(s.owner)}">Shared by ${esc(s.teacher)}</button>`).join('')}</div>` : '';
     if (!isOwner()) c = null; // family codes are the owner's to see and make
     return `<section class="panel"><h3>Signed in as ${esc(cloud.user.email)}</h3><p id="sync">${esc(cloud.status)}</p>${schools}${isOwner() ? '' : '<p class="hint">You are working in classes shared with you. Question sets, missions and class lists are managed by the class owner.</p>'}<button class="pill" data-act="signout">Sign out</button></section>
       ${isOwner() ? coteachHTML() : ''}
-      ${c && c.students.length ? `<section class="panel"><h3>Family codes for ${esc(c.name)}</h3><p>A code opens one child's stars, attendance, homework and lessons on any device. At ${esc(location.host + location.pathname)} choose Student or Parent, then enter the code. Treat a code like a password. Making a new code switches the old one off.</p>
-        <div class="chips"><button class="btn" data-act="makecodes">Make codes for everyone</button></div><div class="rows">${c.students.map(row).join('')}</div></section>` : ''}${ipadHTML(c)}`;
+      ${c && c.students.length ? `<section class="panel" id="family-passes"><h3>Parent and student passes · ${esc(c.name)}</h3><p>Share each pass privately. Parents can read their child’s progress and daily book. Students can also play assigned activities and check in.</p>
+        <div class="chips"><button class="btn" data-act="makecodes">Create missing passes for this class</button></div><div class="rows">${c.students.map(row).join('')}</div></section>` : ''}${ipadHTML(c)}`;
   }
 
   /* ---------- student and parent ---------- */
-  function whoHTML(title) {
-    const codeForm = sb ? '<form class="panel form" data-form="famcode"><h2 class="h">Enter your family code</h2><label>Code from your teacher<input name="code" maxlength="12" autocomplete="off" autocapitalize="characters" required placeholder="ABCDE23456"></label><label class="check wide"><input type="checkbox" name="keep"> Remember the code on this device. Only tick this on your own phone or computer.</label><button class="btn">Open</button></form>' : '';
-    const join = loginHTML(); if (roster || pinFor) return join;
-    return join + codeForm || '<p class="empty">Connect to the internet and sign in to open your class.</p>';
+  function whoHTML() {
+    const role = ui.role === 'parent' ? 'parent' : 'student';
+    const codeForm = sb ? `<form class="panel form" data-form="famcode"><h2 class="h">Enter your ${role} pass</h2><label>Code from your teacher<input name="code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label><label class="check wide"><input type="checkbox" name="keep"> Remember this pass on my own device</label><button class="btn">Open</button><p class="hint wide">You can also scan the QR code on the pass your teacher gives you.</p></form>` : '';
+    const join = role === 'student' ? loginHTML() : '';
+    return (role === 'student' && (roster || pinFor) ? join : codeForm + join) || '<p class="empty">Connect to the internet and sign in to open your class.</p>';
   }
   function studentHTML() {
     const c = cls(), s = student();
-    if (!s) return whoHTML('Tap your name');
+    if (!s) return whoHTML();
     if (ui.tab === 'today') return studentToday(c,s);
     if (ui.tab === 'lessons') return lessonsHTML(false);
     if (ui.tab === 'games') return gamesHTML();
     if (ui.tab === 'library') return libraryHTML(false);
-    if (ui.tab === 'news') return `<h2 class="h">Homework and news</h2><div class="posts">${postsHTML(c, false)}</div>`;
+    if (ui.tab === 'news') return dailyBook(c,s);
     if (ui.tab === 'practice') return practiceHTML(false);
     const next = C.nextBadge(s.points), prev = C.badgesFor(s.points).pop(), base = prev ? prev.at : 0, mood = moodOf(c, s.id, C.today());
     const checkin = mood ? `<p class="feel">Today you feel ${C.MOODS[mood][0]} ${C.MOODS[mood][1].toLowerCase()}. <button class="linkish" data-act="moodagain">Change</button></p>`
@@ -898,8 +944,9 @@
   const logHTML = (s, n) => s.log.length ? `<ul class="log">${s.log.slice(-n).reverse().map(l => `<li><b class="${l.d < 0 ? 'neg' : ''}">${l.d > 0 ? '+' : ''}${l.d}</b> ${esc(l.r || 'Star')} <small>${niceDate(l.t)}</small></li>`).join('')}</ul>` : '<p class="empty">No stars yet. The first one is coming.</p>';
   function parentHTML() {
     const c = cls(), s = student();
-    if (!s) return whoHTML('Choose your child');
+    if (!s) return whoHTML();
     if (ui.tab === 'today') return parentToday(c,s);
+    if (ui.tab === 'news') return dailyBook(c,s);
     const rate = C.attendanceRate(c, s.id), today = (c.attendance[C.today()] || {})[s.id];
     return `<section class="mecard">${avatar(s)}<div><h2>${esc(s.name)}</h2><p>${esc(c.name)}</p></div><button class="pill" data-act="notme">${fam ? 'Sign out' : 'Choose another child'}</button></section>
       <div class="stats"><div><b>${s.points}</b>stars earned</div><div><b>${rate === null ? 'n/a' : rate + '%'}</b>${rate === null ? 'no attendance recorded yet' : 'attendance'}</div>
@@ -1000,8 +1047,8 @@
     },
     retryshared() { const pending = retryAward?.request; if (pending?.p_class === cls()?.id) return awardShared(pending.p_skill,pending.p_students,pending.p_undo); },
     refreshpoints() { refreshSchool().then(() => toast(cloud.status || 'ClassGrove stars refreshed.')).catch(() => toast('Could not refresh stars.')); },
-    home() { prepRun?.abort(); ui.role = null; render(); enterAnim(); },
-    enter(b) { Object.assign(libraryView, { query: '', kind: '', showHidden: false }); ui.role = b.dataset.role; ui.tab = TABS[ui.role][0] ? TABS[ui.role][0][0] : ''; if (ui.role !== 'teacher') { ui.who = null; if (sb && ui.code) openFamily(ui.code, true); } if (!cls() && state.classes[0]) state.activeClass = state.classes[0].id; save(); render(); enterAnim(); },
+    home() { prepRun?.abort(); clearFamily(); ui.role = null; saveLocal(); render(); enterAnim(); },
+    enter(b) { Object.assign(libraryView, { query: '', kind: '', showHidden: false }); clearFamily(); ui.role = b.dataset.role; ui.tab = TABS[ui.role][0][0]; if (!cls() && state.classes[0]) state.activeClass = state.classes[0].id; saveLocal(); render(); enterAnim(); },
     tab(b) { if (ui.tab === b.dataset.tab || !TABS[ui.role]?.some(([id]) => id === b.dataset.tab)) return; prepRun?.abort(); ui.tab = b.dataset.tab; if (ui.role === 'teacher') saveLocal(); render(); enterAnim(); scrollTo(0, 0); },
     game(b) {
       const g = SkyGames.list.find(x => x.id === b.dataset.id); if (!g) return;
@@ -1070,20 +1117,30 @@
     backup() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'skyclass', saved: new Date().toISOString(), state })], { type: 'application/json' })); a.download = `skyclass-backup-${C.today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
     restore() { pickFile(o => { if (!o || o.app !== 'skyclass' || !o.state) return toast('That is not a Skyclass backup file.'); if (!confirm('Replace everything on this device with the backup?')) return; state = C.normalize(o.state); save(); render(); toast('Backup restored.'); }); },
     who(b) { ui.who = b.dataset.sid; save(); render(); },
-    notme() { ui.who = null; ui.code = null; fam = null; famCode = null; famExtra = null; pinFor = null; pinTyped = ''; saveLocal(); render(); },
+    notme() { clearFamily(); saveLocal(); render(); },
+    refreshfamily() { if (famCode) return openFamily(famCode, false, Boolean(ui.code), true); },
     signup(b) { signIn(b.form, true); },
     async signout() { prepRun?.abort(); schoolDecks = null; clearTimeout(syncT); if (dlg.open) closeDlg(); selectedLearners.clear(); lastSharedAward = retryAward = null; Object.assign(cloud, { user: null, school: null, shared: [], base: null, codes: [], res: {}, moods: {}, logins: [], pins: [], fails: [], users: [], avatars: {}, coteachers: [], notes: [] }); render(); await sb.auth.signOut(); toast('Signed out.'); },
-    async makecodes() {
-      const c = cls(), rows = c.students.filter(s => !cloud.codes.some(k => k.class_id === c.id && k.student_id === s.id)).map(s => ({ code: newCode(), owner: cloud.school, class_id: c.id, student_id: s.id }));
-      if (!rows.length) return toast('Everyone already has a code.');
-      const { error } = await sb.from('sky_codes').insert(rows); if (error) return toast('Codes were not made. ' + error.message);
-      await loadCodes(); render(); toast(`Made ${rows.length} code${rows.length === 1 ? '' : 's'}.`);
+    makecodes(button) { return issuePasses(button); },
+    recode(button) {
+      if (button.dataset.rotate && !confirm('Replace this pass? Its old code and QR link will stop working.')) return;
+      return issuePasses(button);
     },
-    async recode(b) {
-      const c = cls(), m = { owner: cloud.school, class_id: c.id, student_id: b.dataset.sid };
-      await sb.from('sky_codes').delete().match(m);
-      const { error } = await sb.from('sky_codes').insert({ code: newCode(), ...m }); if (error) toast('Code was not made. ' + error.message);
-      await loadCodes(); render();
+    async retirecode(button) {
+      const c = cls(), owner = cloud.school, sid = button.dataset.sid;
+      if (!isOwner() || !c?.students.some(s=>s.id === sid) || !confirm('Turn off the old shared code for this child?')) return;
+      button.disabled = true;
+      const { error } = await sb.from('sky_codes').delete().match({owner,class_id:c.id,student_id:sid,kind:'legacy'});
+      if (error) { button.disabled = false; return toast('Could not retire the shared code.'); }
+      await loadCodes(); if (cloud.school === owner && ui.role === 'teacher') render();
+    },
+    showpass(button) {
+      if (!isOwner()) return;
+      const c = cls(), pass = cloud.codes.find(p=>p.code === button.dataset.code && p.class_id === c?.id && ['parent','student'].includes(p.kind));
+      const child = pass && c.students.find(s=>s.id === pass.student_id); if (!child) return;
+      const href = passLink(pass), qr = qrcode(0,'M');
+      qr.addData(href); qr.make();
+      openDlg(`<div class="panel pass-card"><button class="pill" data-act="closedlg">Close</button><h2>${pass.kind === 'parent' ? 'Parent pass' : 'Student pass'}</h2><p>${esc(child.name)} · ${esc(c.name)}</p><img src="${qr.createDataURL(5,20)}" width="245" height="245" alt="Scan to open this private pass"><code>${esc(pass.code)}</code><div class="chips"><button class="pill" data-act="copycode" data-code="${esc(pass.code)}">Copy code</button><button class="btn" data-act="copycode" data-code="${esc(href)}">Copy private link</button></div><p>Anyone with this pass can open this view. Share it privately.</p></div>`);
     },
     profile(b) { profileSid = b.dataset.sid; paintProfile(); },
     async delpic() { const c = cls(); await sb.from('sky_avatars').delete().match({ owner: cloud.school, class_id: c.id, student_id: profileSid }); delete cloud.avatars[profileSid]; paintProfile(); render(); },
@@ -1200,12 +1257,26 @@
     raceask() { const set = setById($('#raceset').value); if (!set) return; const it = set.items[Math.floor(Math.random() * set.items.length)];
       $('#raceout').innerHTML = `<p class="g-clue">${esc(it.q)}</p>${it.a ? `<button class="pill" data-act="racereveal" data-a="${esc(it.a)}">Show answer</button>` : ''}`; },
     racereveal(b) { b.outerHTML = `<p class="answer">${esc(b.dataset.a)}</p>`; },
-    copycode(b) { navigator.clipboard.writeText(b.dataset.code).then(() => toast('Code copied.'), () => toast('Copy did not work. Select the code and copy it by hand.')); },
+    copycode(b) { navigator.clipboard.writeText(b.dataset.code).then(() => toast('Copied.'), () => toast('Copy did not work. Select the code and copy it by hand.')); },
   };
 
   /* ---------- online: teacher account, saving, family codes ---------- */
   function setStatus(t) { cloud.status = t; const el = $('#sync'); if (el) el.textContent = t; }
-  const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+  async function issuePasses(button) {
+    const c = cls(), owner = cloud.school, user = cloud.user;
+    if (!isOwner() || !c) return;
+    button.disabled = true;
+    try {
+      if (ui.dirty) await push();
+      if (ui.dirty || cloud.user !== user || cloud.school !== owner) return toast('Save the class before making passes.');
+      const { data, error } = await sb.rpc('sky_issue_passes', {p_class:c.id,p_student:button.dataset.sid || null,p_kind:button.dataset.kind || null,p_rotate:button.dataset.rotate === 'true'});
+      if (error) return toast('Could not create passes. Try again.');
+      if (cloud.user !== user || cloud.school !== owner) return;
+      await loadCodes();
+      if (ui.role === 'teacher') render();
+      toast(data ? `${data} ${data === 1 ? 'pass' : 'passes'} ready.` : 'No new passes were needed.');
+    } finally { button.disabled = false; }
+  }
   // Mission stars earned at home become class points on the teacher's device, once each.
   function creditAll() { if (cloud.user && !isOwner()) return 0; /* only the owner's screen credits, so stars are never counted twice */ let n = 0; for (const c of state.classes) n += C.creditStars(c, state.packs, getRes(c)); if (n) save(); return n; }
   async function loadExtras() {
@@ -1282,7 +1353,20 @@
     if (cloud.school === cloud.user.id) { const { data, error } = await sb.from('sky_schools').select('state,rev').eq('owner', cloud.user.id).maybeSingle(); return error ? { error } : { data }; }
     const { data, error } = await sb.rpc('sky_load_shared', { p_owner: cloud.school }); return error ? { error } : { data };
   }
-  async function loadCodes() { const { data } = await sb.from('sky_codes').select('owner,code,class_id,student_id'); cloud.codes = (data || []).filter(k => !k.owner || k.owner === cloud.school); }
+  async function loadCodes() {
+    const owner = cloud.school, user = cloud.user;
+    if (!isOwner()) { cloud.codes = []; return; }
+    const codes = [], pageSize = 500;
+    while (true) {
+      const {data,error} = await sb.from('sky_codes').select('owner,code,class_id,student_id,kind').eq('owner',owner)
+        .order('code').range(codes.length,codes.length + pageSize - 1);
+      if (cloud.school !== owner || cloud.user !== user) return;
+      if (error) return toast('Could not load the private passes. Reopen the school to retry.');
+      codes.push(...(data || []));
+      if (data?.length !== pageSize) break;
+    }
+    cloud.codes = codes;
+  }
   // Saves this device's copy. If another device or co-teacher saved first, both sets of changes are merged and saved again.
   async function push() {
     if (!cloud.user) return;
@@ -1341,21 +1425,42 @@
     if (!data.session) return toast('Account created. Open the confirmation email, then sign in here.');
     await startSync(data.session.user); toast('Signed in.');
   }
-  // keep=false leaves the code in memory only, so a shared computer forgets it when the page closes.
-  async function openFamily(code, quiet, keep = true) {
-    const { data, error } = await sb.rpc('sky_family_view', { p_code: code });
-    if (error) { if (!quiet) toast('Could not reach the class. Check your connection and try again.'); return; }
-    if (data) {
-      const sid = data.student && data.student.id, results = {}, checkin = {};
-      for (const a of data.assign || []) { const r = C.mergeResult(data.localResults && data.localResults[a.id], data.homeResults && data.homeResults[a.id]); if (r) results[a.id] = { [sid]: r }; }
-      for (const src of [data.localCheckins || {}, data.homeCheckins || {}]) for (const [d, v] of Object.entries(src)) if (v) checkin[d] = { [sid]: v };
-      fam = C.normalize({ classes: [{ ...data.class, students: [data.student], assign: data.assign, results, checkin, credit: data.credit }], lessons: data.lessons, lib: data.lib, sets: data.sets, packs: data.packs });
-      if (fam.classes[0]) C.creditStars(fam.classes[0], fam.packs, (aid, s) => (fam.classes[0].results[aid] || {})[s]); // shows stars the teacher's device has not collected yet
+  const passPattern = /^[A-HJ-NP-Z2-9]{10}(?:[A-HJ-NP-Z2-9]{6})?$/;
+  function clearFamily() {
+    familyRequest += 1; familyDay = ''; familyBook = []; familyBookError = false;
+    ui.who = null; ui.code = null; fam = null; famCode = null; famExtra = null;
+    roster = null; pinFor = null; pinTyped = '';
+    if (dlg.open) closeDlg();
+  }
+  async function openFamily(code, quiet, keep = true, refresh = false) {
+    const role = ui.role, request = ++familyRequest;
+    if (!['parent','student'].includes(role) || !passPattern.test(code)) {
+      if (!quiet) toast('Enter the code from your teacher’s pass.');
+      return;
     }
-    if (!data || !fam.classes[0] || !fam.classes[0].students[0]) { ui.code = null; fam = null; famCode = null; saveLocal(); render(); return toast('That code did not work. Check it with your teacher.'); }
-    fam.classes[0].total = data.class.total; famCode = code; ui.code = keep ? code : null;
-    const ex = await sb.rpc('sky_family_extra', { p_code: code }); famExtra = ex.data || { avatar: null, username: null, notes: [] };
+    const current = () => request === familyRequest && ui.role === role;
+    const { data, error } = await sb.rpc('sky_family_view', { p_code: code });
+    if (!current()) return;
+    if (error) { if (!quiet) toast('Could not reach the class. Check your connection and try again.'); return; }
+    if (!data?.student?.id || !data.class?.id || (data.access && !['legacy',role].includes(data.access))) {
+      clearFamily(); saveLocal(); render();
+      return toast(data?.access && data.access !== 'legacy' ? `This is a ${data.access} pass. Open that view or scan its QR code.` : 'That pass did not work. Check it with your teacher.');
+    }
+    const sid = data.student.id, results = {}, checkin = {};
+    for (const a of data.assign || []) { const r = C.mergeResult(data.localResults?.[a.id], data.homeResults?.[a.id]); if (r) results[a.id] = { [sid]: r }; }
+    for (const src of [data.localCheckins || {}, data.homeCheckins || {}]) for (const [d, v] of Object.entries(src)) if (v) checkin[d] = { [sid]: v };
+    const next = C.normalize({ classes: [{ ...data.class, students: [data.student], assign: data.assign, results, checkin, credit: data.credit }], lessons: data.lessons, lib: data.lib, sets: data.sets, packs: data.packs });
+    const childClass = next.classes[0];
+    if (!childClass?.students.length) return toast('That pass did not work. Check it with your teacher.');
+    C.creditStars(childClass, next.packs, (aid, s) => childClass.results[aid]?.[s]);
+    const [extra, book] = await Promise.all([sb.rpc('sky_family_extra', {p_code:code}), sb.rpc('sky_daily_book', {p_code:code})]);
+    if (!current()) return;
+    childClass.total = data.class.total; fam = next; famCode = code; ui.code = keep ? code : null;
+    famExtra = extra.data || { avatar: null, username: null, notes: [] };
+    if (!refresh || !book.error) familyBook = Array.isArray(book.data) ? book.data : [];
+    familyBookError = Boolean(book.error);
     saveLocal(); render();
+    if (refresh) toast('Progress updated.');
   }
   function afterAward(c) { const won = C.classTotal(c) >= c.goal.target; if (won && !wonAt[c.id]) { party(); toast(`Goal reached: ${c.goal.reward}!`); } wonAt[c.id] = won; save(); refreshSky(c); const u = app.querySelector('[data-act="undo"]'); if (u) u.disabled = !last; }
 
@@ -1411,7 +1516,7 @@
   }
 
   const forms = {
-    post(f) { const c = cls(); c.posts.push({ id: C.uid(), kind: f.kind.value, text: f.text.value, due: f.kind.value === 'homework' ? f.due.value : '', t: Date.now() }); state = C.normalize(state); toast('Posted.'); },
+    post(f) { const c = cls(), profile = cloud.user.user_metadata || {}; c.posts.push({ id: C.uid(), kind: f.kind.value, text: f.text.value, day:f.day.value, teacher:profile.full_name || profile.name || 'Class teacher', due: f.kind.value === 'homework' ? f.due.value : '', t: Date.now() }); state = C.normalize(state); toast('Posted.'); },
     goal(f) { const c = cls(); c.goal = { target: +f.target.value, reward: f.reward.value }; state = C.normalize(state); closeDlg(); },
     lesson(f) { const l = C.parseLessonText(f.title.value, f.subject.value, f.text.value); if (!l) return toast('Write at least one slide.'), false; state.lessons.push(l); closeDlg(); toast('Lesson saved.'); },
     link(f) { const l = C.cleanLink({ title: f.title.value, url: f.url.value }); if (!l) return toast('That address does not look right. Try something like website.com.'), false; state.links.push(l); },
@@ -1478,6 +1583,7 @@
     results.innerHTML = resourceResults(ui.role === 'teacher');
   }
   document.addEventListener('input', e => { if (e.target.dataset.change === 'lib-search') updateLibraryFilters(e.target); });
+  document.addEventListener('change', e => { if (e.target.dataset.change === 'family-day' && fam) { familyDay = e.target.value; render(); $('[data-change="family-day"]')?.focus(); } });
   document.addEventListener('change', e => { if (['lib-kind','lib-hidden'].includes(e.target.dataset.change)) updateLibraryFilters(e.target); });
   document.addEventListener('change', async e => {
     const kind = e.target.dataset.change; if (kind !== 'mypic' && kind !== 'kidpic') return;
@@ -1504,6 +1610,11 @@
   document.addEventListener('keydown', e => { if (!player || e.target.closest('input,textarea')) return; if (e.key === 'ArrowRight' && player.i < player.lesson.slides.length) acts.pnext(); if (e.key === 'ArrowLeft') acts.pprev(); });
   dlg.addEventListener('close', () => { endGame(); player = null; });
   dlg.addEventListener('click', e => { if (e.target === dlg && !dlg.classList.contains('player')) closeDlg(); });
+  const scanned = /^#(parent|student)=([A-HJ-NP-Z2-9]{10}(?:[A-HJ-NP-Z2-9]{6})?)$/.exec(location.hash);
+  if (scanned) {
+    clearFamily(); ui.role = scanned[1]; ui.tab = 'today'; saveLocal();
+    history.replaceState(history.state, '', location.pathname + location.search);
+  }
   render();
   // While a teacher is signed in, stars earned on iPads and at home reach the board within a minute.
   setInterval(async () => { if (!staffReady() || ui.role !== 'teacher' || ui.tab === 'prep' || document.hidden) return; await refreshSchool(); if (!staffReady()) return; await loadExtras(); if (staffReady() && creditAll() && !dlg.open && ui.tab !== 'prep') render(); }, 30000);
@@ -1511,6 +1622,7 @@
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* works without offline support */ });
   if (sb) {
     sb.auth.getUser().then(({ data, error }) => { if (!error && data.user && !cloud.user) startSync(data.user); });
-    if (ui.code && ui.role && ui.role !== 'teacher') openFamily(ui.code, true);
+    if (scanned) openFamily(scanned[2], false, false);
+    else if (ui.code && ui.role && ui.role !== 'teacher') openFamily(ui.code, true);
   }
 })();

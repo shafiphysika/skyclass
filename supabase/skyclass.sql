@@ -14,13 +14,42 @@ create table if not exists public.sky_schools (
 );
 
 create table if not exists public.sky_codes (
-  code text primary key check (code ~ '^[A-HJ-NP-Z2-9]{10}$'),
+  code text primary key,
   owner uuid not null default auth.uid() references auth.users(id) on delete cascade,
   class_id text not null check (length(class_id) between 1 and 40),
   student_id text not null check (length(student_id) between 1 and 40),
-  created_at timestamptz not null default now(),
-  unique (owner, class_id, student_id)
+  created_at timestamptz not null default now()
 );
+alter table public.sky_codes add column if not exists kind text not null default 'legacy' check (kind in ('legacy','parent','student'));
+alter table public.sky_codes drop constraint if exists sky_codes_owner_class_id_student_id_key;
+alter table public.sky_codes drop constraint if exists sky_codes_code_check;
+alter table public.sky_codes add constraint sky_codes_code_check check (code ~ '^[A-HJ-NP-Z2-9]{10}([A-HJ-NP-Z2-9]{6})?$');
+create unique index if not exists sky_codes_child_kind on public.sky_codes(owner, class_id, student_id, kind);
+
+-- Only the class owner can issue or rotate passes. An ordinary issue keeps existing passes intact.
+create or replace function public.sky_issue_passes(p_class text, p_student text default null, p_kind text default null, p_rotate boolean default false)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare v_owner uuid := auth.uid(); classroom jsonb; child jsonb; pass_kind text; token text; n integer := 0; changed integer;
+begin
+  if v_owner is null or (p_kind is not null and p_kind not in ('parent','student'))
+     or (p_rotate and (p_student is null or p_kind is null)) then return 0; end if;
+  select c into classroom from public.sky_schools s, jsonb_array_elements(coalesce(s.state->'classes','[]'::jsonb)) c
+  where s.owner = v_owner and c->>'id' = p_class;
+  if classroom is null then return 0; end if;
+  for child in select c from jsonb_array_elements(classroom->'students') c where p_student is null or c->>'id' = p_student loop
+    foreach pass_kind in array (case when p_kind is null then array['parent','student'] else array[p_kind] end) loop
+      select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', (get_byte(b,i) % 32) + 1, 1), '' order by i)
+        into token from (select uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()) b) r, generate_series(8,23) i;
+      insert into public.sky_codes(code,owner,class_id,student_id,kind) values(token,v_owner,p_class,child->>'id',pass_kind)
+      on conflict (owner,class_id,student_id,kind) do update set code = excluded.code, created_at = now() where p_rotate;
+      get diagnostics changed = row_count;
+      n := n + changed;
+    end loop;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.sky_issue_passes(text,text,text,boolean) from public, anon;
+grant execute on function public.sky_issue_passes(text,text,text,boolean) to authenticated;
 
 -- Practice scores and morning check-ins sent from families' own devices. Written only through the
 -- sky_family_* functions below; teachers can read and clear their own rows.
@@ -95,6 +124,7 @@ begin
   select coalesce(jsonb_object_agg(d.key, jsonb_build_object(c.student_id, d.value->c.student_id)), '{}'::jsonb) into att
     from jsonb_each(coalesce(cls->'attendance', '{}'::jsonb)) d where d.value ? c.student_id;
   return jsonb_build_object(
+    'access', c.kind,
     'class', jsonb_build_object('id', cls->'id', 'name', cls->'name', 'goal', cls->'goal',
       'posts', coalesce(cls->'posts', '[]'::jsonb), 'attendance', att,
       'total', (select coalesce(sum(greatest(0, (s->>'points')::numeric)), 0) from jsonb_array_elements(cls->'students') s)),
@@ -120,7 +150,7 @@ declare c public.sky_codes; cls jsonb; tot integer := p_total;
 begin
   if p_total is null or p_total not between 1 and 500 or p_score is null or p_score not between 0 and p_total then return false; end if;
   select * into c from public.sky_codes where code = upper(btrim(coalesce(p_code, '')));
-  if not found then return false; end if;
+  if not found or c.kind = 'parent' then return false; end if;
   select x into cls from public.sky_schools s, jsonb_array_elements(coalesce(s.state->'classes', '[]'::jsonb)) x where s.owner = c.owner and x->>'id' = c.class_id limit 1;
   if cls is null or not exists (select 1 from jsonb_array_elements(coalesce(cls->'assign', '[]'::jsonb)) a where a->>'id' = p_assign) then return false; end if;
   insert into public.sky_results as r (owner, class_id, student_id, assign_id, best, total)
@@ -139,7 +169,7 @@ declare c public.sky_codes;
 begin
   if p_mood is null or p_mood not between 1 and 5 or p_day is null or abs(p_day - current_date) > 1 then return false; end if;
   select * into c from public.sky_codes where code = upper(btrim(coalesce(p_code, '')));
-  if not found then return false; end if;
+  if not found or c.kind = 'parent' then return false; end if;
   insert into public.sky_checkins (owner, class_id, student_id, day, mood) values (c.owner, c.class_id, c.student_id, p_day, p_mood)
     on conflict (owner, class_id, student_id, day) do update set mood = excluded.mood;
   return true;
@@ -369,14 +399,15 @@ begin
     return null;
   end if;
   delete from public.sky_pin_fails where owner = p_owner and class_id = p_class and student_id = p_student;
-  select code into k from public.sky_codes where owner = p_owner and class_id = p_class and student_id = p_student;
+  select code into k from public.sky_codes where owner = p_owner and class_id = p_class and student_id = p_student and kind = 'student';
   if k is null then
     loop
       select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', (get_byte(b, i) % 32) + 1, 1), '') into k
         from (select uuid_send(gen_random_uuid()) b) r, generate_series(0, 9) i;
       exit when not exists (select 1 from public.sky_codes where code = k);
     end loop;
-    insert into public.sky_codes (code, owner, class_id, student_id) values (k, p_owner, p_class, p_student);
+    insert into public.sky_codes (code, owner, class_id, student_id, kind) values (k, p_owner, p_class, p_student, 'student')
+      on conflict (owner,class_id,student_id,kind) do update set kind = excluded.kind returning code into k;
   end if;
   return k;
 end $$;
@@ -455,7 +486,7 @@ language plpgsql security definer set search_path = '' as $$
 declare c public.sky_codes;
 begin
   select * into c from public.sky_codes where code = upper(btrim(coalesce(p_code, '')));
-  if not found then return false; end if;
+  if not found or c.kind = 'parent' then return false; end if;
   if coalesce(p_data, '') = '' then delete from public.sky_avatars where owner = c.owner and class_id = c.class_id and student_id = c.student_id; return true; end if;
   if p_data !~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$' or length(p_data) >= 60000 then return false; end if;
   insert into public.sky_avatars values (c.owner, c.class_id, c.student_id, p_data, now())
@@ -473,7 +504,7 @@ create or replace function public.sky_family_extra(p_code text) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'avatar', (select data from public.sky_avatars a where a.owner = c.owner and a.class_id = c.class_id and a.student_id = c.student_id),
-    'username', (select username from public.sky_usernames u where u.owner = c.owner and u.class_id = c.class_id and u.student_id = c.student_id),
+    'username', (select username from public.sky_usernames u where c.kind <> 'parent' and u.owner = c.owner and u.class_id = c.class_id and u.student_id = c.student_id),
     'notes', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'kind', n.kind, 'body', n.body, 'photo', n.photo is not null, 't', (extract(epoch from n.created_at) * 1000)::bigint) order by n.created_at desc)
       from (select * from public.sky_notes n where n.owner = c.owner and n.class_id = c.class_id and n.student_id = c.student_id order by created_at desc limit 30) n), '[]'::jsonb))
   from public.sky_codes c where c.code = upper(btrim(coalesce(p_code, '')))
@@ -485,3 +516,37 @@ revoke all on function public.sky_shared_schools(), public.sky_load_shared(uuid)
 grant execute on function public.sky_shared_schools(), public.sky_load_shared(uuid), public.sky_save_shared(uuid, jsonb, integer), public.sky_make_usernames(text) to authenticated;
 revoke all on function public.sky_pin_login(text, text, text), public.sky_user_login(text, text), public.sky_family_avatar(text, text), public.sky_family_note_photo(text, uuid), public.sky_family_extra(text) from public;
 grant execute on function public.sky_pin_login(text, text, text), public.sky_user_login(text, text), public.sky_family_avatar(text, text), public.sky_family_note_photo(text, uuid), public.sky_family_extra(text) to anon, authenticated;
+
+-- Published ClassGrove entries for a verified imported child. Return only classroom
+-- text and teacher attribution, with no private drafts or student records from the source.
+create or replace function public.sky_daily_book(p_code text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare pass public.sky_codes; child jsonb; source_id uuid; source_class text; matches integer; entries jsonb; seat integer;
+begin
+  select * into pass from public.sky_codes where code = upper(btrim(coalesce(p_code,'')));
+  if not found or pass.class_id !~ '^cg-[a-f0-9]{8}-[A-Za-z0-9_-]+$'
+    or pass.student_id !~ ('^' || pass.class_id || '-[1-9][0-9]?$')
+    or to_regclass('public.pp_communication_entries') is null or to_regclass('public.pp_school_state') is null then return '[]'::jsonb; end if;
+  if not exists(select 1 from auth.users u where u.id = pass.owner and lower(u.email) = 'shafiphysika@gmail.com' and u.email_confirmed_at is not null) then
+    return '[]'::jsonb;
+  end if;
+  select st into child from public.sky_schools s, jsonb_array_elements(s.state->'classes') c, jsonb_array_elements(c->'students') st
+    where s.owner = pass.owner and c->>'id' = pass.class_id and st->>'id' = pass.student_id;
+  if child is null then return '[]'::jsonb; end if;
+  seat := substring(pass.student_id from length(pass.class_id) + 2)::integer;
+  select count(*), min(ps.school_id::text)::uuid, min(r.key) into matches, source_id, source_class
+  from public.pp_school_state ps
+  cross join lateral jsonb_each(case when jsonb_typeof(ps.data->'roster') = 'object' then ps.data->'roster' else '{}'::jsonb end) r
+  where left('cg-' || left(ps.school_id::text,8) || '-' || r.key,33) = pass.class_id
+    and left(btrim(r.value->'names'->>(seat - 1)),60) = child->>'name';
+  if matches <> 1 then return '[]'::jsonb; end if;
+  select coalesce(jsonb_agg(to_jsonb(e) order by e.entry_date desc), '[]'::jsonb) into entries
+    from (select entry_date, classwork, homework, homework_due, reminders, teacher_name, textbook
+      from public.pp_communication_entries
+      where school_id = source_id and class_id = source_class and published
+        and entry_date <= (now() at time zone 'Asia/Taipei')::date
+      order by entry_date desc limit 90) e;
+  return entries;
+end $$;
+revoke all on function public.sky_daily_book(text) from public;
+grant execute on function public.sky_daily_book(text) to anon, authenticated;
