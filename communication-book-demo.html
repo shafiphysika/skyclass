@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f8f7ef">
+  <meta name="description" content="Try Skyclass's daily communication book with fictional teacher, parent, and student accounts.">
+  <title>Communication Book Demo · Skyclass</title>
+  <link rel="stylesheet" href="communication-book-demo.css?v=1">
+  <script defer src="tug-qr.js?v=3"></script>
+  <script defer src="communication-book-demo.js?v=1"></script>
+</head>
+<body>
+  <header class="top shell">
+    <a class="brand" href="./"><span aria-hidden="true">✦</span> Skyclass</a>
+    <button class="quiet" id="qr-open" type="button">Show sign-in QR</button>
+  </header>
+  <main class="shell">
+    <header class="hero">
+      <div><span class="label">Interactive demo</span><h1>Daily Communication Book</h1><p>Try a class update from the teacher’s desk to the family’s phone.</p></div>
+      <div class="notebook" aria-hidden="true"><span>✦</span><span>✓</span><span>✎</span></div>
+    </header>
+    <p class="notice"><strong>Fictional class.</strong> Changes stay in this browser. Use the sample accounts and text.</p>
+    <nav class="roles" aria-label="Demo views">
+      <button type="button" data-role="teacher">🧑‍🏫 Teacher</button>
+      <button type="button" data-role="parent">👪 Parent</button>
+      <button type="button" data-role="student">🎒 Student</button>
+    </nav>
+    <p id="status" role="status"></p>
+    <div id="workspace"></div>
+  </main>
+  <dialog id="qr-dialog" aria-labelledby="qr-title">
+    <div class="row"><h2 id="qr-title">Scan to sign in</h2><form method="dialog"><button class="quiet" aria-label="Close QR codes">Close</button></form></div>
+    <p>Each QR opens its own sign-in screen. The username and password are entered there.</p>
+    <div class="qr-grid" id="qr-grid"></div>
+    <p class="muted">A phone starts a fresh demo. Use the views in one browser to follow the same conversation.</p>
+  </dialog>
+</body>
+</html>
