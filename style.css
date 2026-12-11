@@ -601,7 +601,10 @@ i.dim { font-style: normal; filter: grayscale(1); opacity: .25; }
 .note .x { position: absolute; top: .4rem; right: .4rem; }
 .k-star { --k: #ffd84d; } .k-kind { --k: #ff8fcf; } .k-work { --k: #4dffa0; } .k-remind { --k: #ff9a4c; } .k-moment { --k: #2de2ff; }
 .mebtns { display: grid; gap: .5rem; justify-items: end; }
-.filepick { cursor: pointer; }
+.photo-controls { min-width: 0; }
+.photo-status { margin: .35rem 0; max-width: 28rem; }
+.photo-status:empty { display: none; }
+.photo-preview video, .photo-preview canvas { display: block; width: min(100%,22rem); max-height: 45vh; object-fit: contain; margin: .55rem 0; border-radius: .75rem; background: #1b3026; }
 .linked-stars{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:1rem 0}.linked-stars>div{flex:1 1 19rem}.linked-stars h2{margin:0}.linked-stars p{margin:.35rem 0 0}
 .quick-awards #award-status{flex:1 1 12rem}.award-select{display:flex;align-items:center;justify-content:center;gap:.4rem;padding:.35rem;font-size:.85rem}.award-select input{accent-color:#79d5ff;width:1.1rem;height:1.1rem}.card:has(.award-select input:checked){outline:2px solid #79d5ff;outline-offset:2px}
 

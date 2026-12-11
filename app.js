@@ -25,12 +25,14 @@
   const linkedPoints = c => C.isClassGroveClass(c);
   const signInActions = new Set(['home','enter','signup','pinback','pinkey','pinclear','rosterout','rosterpick','classpick','notme']);
   const signInForms = new Set(['signin','famcode','classlogin','userlogin']);
-  const familyActions = new Set(['tab','game','libopen','closedlg','play','pprev','pnext','answer','vote','notephoto','readstory','backmission','mission','station','setplay','mood','moodagain','refreshfamily']);
+  const familyActions = new Set(['tab','game','libopen','closedlg','play','pprev','pnext','answer','vote','notephoto','readstory','backmission','mission','station','setplay','mood','moodagain','refreshfamily','choosephoto','cameraopen','cameracancel','camerasnap','camerause']);
   let famExtra = null; // photo, username and notes for the child a code or username opened
   const PIN_PICS = ['🐶', '🐱', '🦊', '🐼', '🐸', '🐵', '🦁', '🐰'];
   let roster = null, pinFor = null, pinTyped = ''; // iPad login in progress
   let fam = null, famCode = null, syncT; // fam: the read-only school a family code unlocked; famCode stays in memory only
   let familyRequest = 0, familyDay = '', familyBook = [], familyBookError = false;
+  let cameraRun = null;
+  const noteCaptures = new WeakMap();
 
   function saveLocal() {
     try {
@@ -74,8 +76,8 @@
   }
   function enterAnim() { app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); }
   function endGame() { if (stopGame) { stopGame(); stopGame = null; } }
-  function openDlg(html, kind = '') { dlg.className = kind; dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
-  function closeDlg() { endGame(); if (dlg.open) dlg.close(); player = null; }
+  function openDlg(html, kind = '') { stopPhoto(); dlg.className = kind; dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
+  function closeDlg() { stopPhoto(); endGame(); if (dlg.open) dlg.close(); player = null; }
 
   /* ---------- shared pieces ---------- */
   const CLOUDS = '<i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i>';
@@ -113,6 +115,7 @@
     parent: [['today', '📘', 'Today'], ['news', '📝', 'Daily book'], ['progress', '🌱', 'Progress']],
   };
   function render() {
+    if (cameraRun && app.contains(cameraRun.controls)) stopPhoto();
     document.body.dataset.role = ui.role || 'home';
     if (!ui.role) { top.innerHTML = tabs.innerHTML = ''; app.innerHTML = homeHTML(); return; }
     if (ui.role === 'teacher' && !staffReady()) {
@@ -936,7 +939,7 @@
     const banner = todoMissions ? `🚀 ${todoMissions === 1 ? 'A story mission is' : todoMissions + ' story missions are'} waiting. Earn stars and meet a new crew member!` : todoSets ? `🎯 You have ${todoSets} practice ${todoSets === 1 ? 'game' : 'games'} waiting. Let's go!` : '';
     return `${checkin}${banner ? `<button class="panel todo" data-act="tab" data-tab="practice">${banner}</button>` : ''}<section class="mecard">${avatar(s)}<div><h2>${esc(s.name)}</h2><p class="bigpts"><b>${s.points}</b> stars</p>
         ${next ? `<div class="meter"><i style="width:${Math.round((s.points - base) / (next.at - base) * 100)}%"></i></div><p>${next.at - s.points} more to become a ${next.icon} ${next.label}</p>` : '<p>You have every badge. Sky captain!</p>'}</div>
-        <div class="mebtns">${fam ? '<label class="pill filepick">📷 Change my picture<input type="file" accept="image/*" data-change="mypic" hidden></label>' : ''}<button class="pill" data-act="notme">${fam ? 'Sign out' : 'Not me'}</button></div></section>
+        <div class="mebtns">${fam ? photoControls('mypic','user') : ''}<button class="pill" data-act="notme">${fam ? 'Sign out' : 'Not me'}</button></div></section>
       ${fam && famExtra && famExtra.username ? `<p class="hint">Your username: <b>${esc(famExtra.username)}</b>. It works at home too.</p>` : ''}
       <div class="badges">${badgesHTML(s.points)}</div>${crewHTML(c, s)}${skyHTML(c, false)}
       <h3 class="h">Why I got stars</h3>${logHTML(s, 8)}`;
@@ -1015,6 +1018,14 @@
     return d;
   }
   const acts = {
+    choosephoto(button) {
+      const controls = button.closest('.photo-controls');
+      stopPhoto(); controls.querySelector('input[type="file"]').click();
+    },
+    cameraopen(button) { return openPhoto(button.closest('.photo-controls')); },
+    cameracancel() { stopPhoto(); },
+    camerasnap() { snapPhoto(); },
+    camerause() { usePhoto(); },
     beitunreload() { if (staffReady() && isBeitun() && !schoolDecks?.loading) { loadBeitun(); render(); } },
     async beitundownload(button) {
       const file = button.dataset.file, user = cloud.user, collection = schoolDecks;
@@ -1307,6 +1318,87 @@
   const NOTE_KINDS = { star: ['⭐', 'Great work'], kind: ['💛', 'Kindness'], work: ['📚', 'Hard work'], remind: ['🔔', 'Reminder'], moment: ['📸', 'Class moment'] };
   const noteHTML = (n, teacher) => `<article class="note k-${esc(n.kind)}"><b>${(NOTE_KINDS[n.kind] || NOTE_KINDS.moment)[0]} ${(NOTE_KINDS[n.kind] || NOTE_KINDS.moment)[1]}</b>${n.body ? `<p>${esc(n.body)}</p>` : ''}
     <small>${niceDate(n.t)}</small>${n.photo ? `<button class="pill" data-act="notephoto" data-id="${esc(n.id)}">📷 See photo</button>` : ''}${teacher ? `<button class="x" data-act="delnote" data-id="${esc(n.id)}" aria-label="Delete note">✕</button>` : ''}</article>`;
+  function photoControls(kind, facing) {
+    return `<div class="photo-controls" data-photo-kind="${kind}" data-facing="${facing}">
+      <div class="chips"><button type="button" class="pill" data-act="cameraopen">📷 Take photo</button><button type="button" class="pill" data-act="choosephoto">Choose file</button></div>
+      <input type="file" ${kind === 'notephoto' ? 'name="photo"' : ''} accept="image/*" data-change="${kind}" hidden>
+      <p class="photo-status" role="status"></p><div class="photo-preview" hidden></div>
+    </div>`;
+  }
+  function stopPhoto() {
+    const run = cameraRun;
+    cameraRun = null;
+    if (!run) return;
+    run.stream?.getTracks().forEach(track=>track.stop());
+    run.panel.hidden = true;
+    run.panel.replaceChildren();
+    run.controls.querySelector('.photo-status').textContent = '';
+  }
+  async function openPhoto(controls) {
+    stopPhoto();
+    const message = controls.querySelector('.photo-status');
+    message.textContent = '';
+    if (!navigator.mediaDevices?.getUserMedia) {
+      message.textContent = 'The camera is unavailable here. Open Skyclass in your browser or choose a file.';
+      return;
+    }
+    const panel = controls.querySelector('.photo-preview');
+    panel.hidden = false;
+    panel.innerHTML = '<video autoplay muted playsinline aria-label="Camera preview"></video><div class="chips"><button type="button" class="btn" data-act="camerasnap" disabled>Take picture</button><button type="button" class="pill" data-act="cameracancel">Cancel</button></div>';
+    const run = {controls,panel,stream:null,frame:null};
+    const video = panel.querySelector('video'), snap = panel.querySelector('[data-act="camerasnap"]');
+    cameraRun = run;
+    message.textContent = 'Starting the camera…';
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:controls.dataset.facing}},audio:false});
+      if (cameraRun !== run || !controls.isConnected) { stream.getTracks().forEach(track=>track.stop()); return; }
+      run.stream = stream;
+      video.srcObject = stream;
+      await video.play();
+      if (cameraRun !== run) return;
+      snap.disabled = false;
+      message.textContent = 'Camera ready.';
+    } catch (error) {
+      if (cameraRun !== run) return;
+      stopPhoto();
+      const descriptions = {
+        NotAllowedError:'Camera access was blocked. Allow Camera in your browser’s site settings, reload, and try again.',
+        NotFoundError:'No camera was found. Connect or enable your camera, then try again.',
+        NotReadableError:'The camera could not start. Close any other app using it and try again.'
+      };
+      message.textContent = (descriptions[error.name] || 'The camera could not start.') + ' You can still choose a file.';
+    }
+  }
+  function snapPhoto() {
+    const run = cameraRun, video = run?.panel.querySelector('video');
+    if (!video?.videoWidth) return;
+    const frame = document.createElement('canvas');
+    const scale = Math.min(1,1000 / Math.max(video.videoWidth,video.videoHeight));
+    frame.width = Math.max(1,Math.round(video.videoWidth*scale));
+    frame.height = Math.max(1,Math.round(video.videoHeight*scale));
+    frame.getContext('2d').drawImage(video,0,0,frame.width,frame.height);
+    frame.setAttribute('role','img'); frame.setAttribute('aria-label','Captured photo preview');
+    run.frame = frame;
+    run.stream.getTracks().forEach(track=>track.stop());
+    run.stream = null;
+    video.remove();
+    run.panel.querySelector('.chips').innerHTML = '<button type="button" class="btn" data-act="camerause">Use photo</button><button type="button" class="pill" data-act="cameraopen">Retake</button><button type="button" class="pill" data-act="cameracancel">Discard</button>';
+    run.panel.prepend(frame);
+    run.controls.querySelector('.photo-status').textContent = 'Review the photo before using it.';
+    run.panel.querySelector('[data-act="camerause"]').focus();
+  }
+  function usePhoto() {
+    const run = cameraRun;
+    if (!run?.frame) return;
+    run.panel.querySelector('[data-act="camerause"]').disabled = true;
+    run.frame.toBlob(blob=>{
+      if (cameraRun !== run || !run.controls.isConnected) return;
+      const input = run.controls.querySelector('input[type="file"]');
+      stopPhoto();
+      if (!blob) { run.controls.querySelector('.photo-status').textContent = 'Could not capture the photo. Try again or choose a file.'; return; }
+      acceptPhoto(input,new File([blob],'camera-photo.jpg',{type:'image/jpeg'}));
+    },'image/jpeg',.9);
+  }
   // Shrinks a photo in the browser before it is sent: small, private, and quick on school wifi.
   function shrinkImage(file, max, limit) {
     return new Promise((resolve, reject) => {
@@ -1324,6 +1416,37 @@
     });
   }
   let profileSid = null;
+  async function acceptPhoto(input, file) {
+    const kind = input.dataset.change, message = input.closest('.photo-controls').querySelector('.photo-status');
+    if (!file) return;
+    if (kind === 'notephoto') {
+      if (input.form?.matches('[data-form="note"]')) {
+        noteCaptures.set(input.form,file);
+        message.textContent = 'Photo attached. It will be included when you save the note.';
+      }
+      return;
+    }
+    const own = kind === 'mypic', code = famCode, user = cloud.user, owner = cloud.school, c = cls(), sid = profileSid;
+    const current = () => input.isConnected && (own ? ui.role === 'student' && code && famCode === code
+      : ui.role === 'teacher' && staffReady() && cloud.user === user && cloud.school === owner && cls()?.id === c?.id && profileSid === sid);
+    if (!current()) return;
+    message.textContent = 'Saving photo…';
+    try {
+      const data = await shrinkImage(file,192,58000);
+      if (!current()) return;
+      if (own) {
+        const {data:ok} = await sb.rpc('sky_family_avatar',{p_code:code,p_data:data});
+        if (!ok) throw Error('Photo could not be saved.');
+        if (current()) { famExtra.avatar = data; render(); toast('New picture saved!'); }
+      } else {
+        const {error} = await sb.from('sky_avatars').upsert({owner,class_id:c.id,student_id:sid,data});
+        if (error) throw error;
+        if (current()) { cloud.avatars[sid] = data; paintProfile(); render(); toast('Photo saved.'); }
+      }
+    } catch {
+      if (current()) message.textContent = 'Could not save the photo. Try again or choose a JPG or PNG file.';
+    }
+  }
   async function paintProfile() {
     const c = cls(), s = c && c.students.find(x => x.id === profileSid); if (!s) return;
     const u = cloud.users.find(x => x.class_id === c.id && x.student_id === s.id), p = cloud.pins.find(x => x.class_id === c.id && x.student_id === s.id);
@@ -1331,11 +1454,11 @@
     openDlg(`<div class="phead"><span>${esc(s.name)}</span><button class="pill" data-act="closedlg">Close</button></div>
       <div class="profile"><section class="panel pcard">${avatar(s)}<div><h2>${esc(s.name)}</h2><p class="bigpts"><b>${s.points}</b> stars</p>
         ${u ? `<p>Username <b>${esc(u.username)}</b>${p ? ` · PIN ${[...p.pin].map(d => PIN_PICS[+d - 1]).join('')}` : ''}</p>` : ''}
-        ${cloud.user ? `<div class="chips"><label class="pill filepick">📷 Take or choose photo<input type="file" accept="image/*" capture="user" data-change="kidpic" hidden></label>${cloud.avatars[s.id] ? '<button class="pill" data-act="delpic">Remove photo</button>' : ''}</div>` : ''}</div></section>
+        ${cloud.user ? `<div class="chips">${photoControls('kidpic','user')}${cloud.avatars[s.id] ? '<button class="pill" data-act="delpic">Remove photo</button>' : ''}</div>` : ''}</div></section>
         ${cloud.user ? `<form class="panel form" data-form="note"><h3 class="wide">Add a note for ${esc(s.name.split(' ')[0])}'s family</h3>
           <div class="chips wide kinds">${Object.entries(NOTE_KINDS).map(([k, [ic, l]], i) => `<label class="check"><input type="radio" name="kind" value="${k}" ${i ? '' : 'checked'}> ${ic} ${l}</label>`).join('')}</div>
           <label class="wide">Note<textarea name="body" rows="3" maxlength="500" placeholder="Helped a classmate tidy up after art."></textarea></label>
-          <label class="wide">Photo (optional)<input type="file" name="photo" accept="image/*" capture="environment"></label>
+          <div class="wide"><b>Photo (optional)</b>${photoControls('notephoto','environment')}</div>
           <button class="btn">Save note</button></form>
           <h3 class="h">Notes</h3>${notes.length ? `<div class="notes">${notes.map(n => noteHTML(n, true)).join('')}</div>` : '<p class="empty">No notes yet. Parents see notes and photos on their child\'s page only.</p>'}`
         : '<p class="empty">Sign in under Classes to add photos and notes. They are saved online so families can see them.</p>'}</div><span></span>`, 'player');
@@ -1532,7 +1655,7 @@
     classlogin(f) { openRoster(f.code.value); return false; },
     userlogin(f) { const u = f.user.value.trim().toLowerCase(); if (!/^[a-z0-9][a-z0-9-]{2,23}$/.test(u)) return toast('Check your username on your card.'), false; pinFor = { user: u, name: u.split('-')[0], keep: f.keep.checked }; pinTyped = ''; render(); return false; },
     note(f) {
-      const c = cls(), sid = profileSid, file = f.photo.files[0], btn = f.querySelector('.btn'); btn.disabled = true;
+      const c = cls(), sid = profileSid, file = noteCaptures.get(f) || f.photo.files[0], btn = f.querySelector('.btn'); btn.disabled = true;
       (async () => {
         let photo = null;
         if (file) try { photo = await shrinkImage(file, 1000, 390000); } catch { btn.disabled = false; return toast('That photo could not be used. Try another one.'); }
@@ -1585,18 +1708,9 @@
   document.addEventListener('input', e => { if (e.target.dataset.change === 'lib-search') updateLibraryFilters(e.target); });
   document.addEventListener('change', e => { if (e.target.dataset.change === 'family-day' && fam) { familyDay = e.target.value; render(); $('[data-change="family-day"]')?.focus(); } });
   document.addEventListener('change', e => { if (['lib-kind','lib-hidden'].includes(e.target.dataset.change)) updateLibraryFilters(e.target); });
-  document.addEventListener('change', async e => {
-    const kind = e.target.dataset.change; if (kind !== 'mypic' && kind !== 'kidpic') return;
-    if (kind === 'mypic' ? !(ui.role === 'student' && famCode) : !(ui.role === 'teacher' && staffReady())) return;
-    const file = e.target.files[0]; if (!file) return;
-    let data; try { data = await shrinkImage(file, 192, 58000); } catch { return toast('That picture could not be used. Try another one.'); }
-    if (kind === 'mypic') {
-      const { data: ok } = await sb.rpc('sky_family_avatar', { p_code: famCode, p_data: data }); if (!ok) return toast('Your picture could not be saved. Try again.');
-      famExtra.avatar = data; render(); toast('New picture saved!');
-    } else {
-      const c = cls(); const { error } = await sb.from('sky_avatars').upsert({ owner: cloud.school, class_id: c.id, student_id: profileSid, data });
-      if (error) return toast('The photo was not saved. ' + error.message); cloud.avatars[profileSid] = data; paintProfile(); render(); toast('Photo saved.');
-    }
+  document.addEventListener('change', e => {
+    const input = e.target;
+    if (input.matches('.photo-controls input[type="file"]')) acceptPhoto(input,input.files[0]);
   });
   document.addEventListener('change', e => { if (e.target.dataset.change === 'class' && ui.role === 'teacher' && staffReady() && state.classes.some(c => c.id === e.target.value)) { state.activeClass = e.target.value; last = null; selectedLearners.clear(); saveLocal(); render(); } });
   document.addEventListener('change', e => {
@@ -1608,7 +1722,8 @@
     if (button) { button.disabled = !selectedLearners.size || awardPending; button.textContent = `Award selected (${selectedLearners.size})`; }
   });
   document.addEventListener('keydown', e => { if (!player || e.target.closest('input,textarea')) return; if (e.key === 'ArrowRight' && player.i < player.lesson.slides.length) acts.pnext(); if (e.key === 'ArrowLeft') acts.pprev(); });
-  dlg.addEventListener('close', () => { endGame(); player = null; });
+  dlg.addEventListener('close', () => { if (cameraRun && dlg.contains(cameraRun.controls)) stopPhoto(); endGame(); player = null; });
+  window.addEventListener('pagehide',stopPhoto);
   dlg.addEventListener('click', e => { if (e.target === dlg && !dlg.classList.contains('player')) closeDlg(); });
   const scanned = /^#(parent|student)=([A-HJ-NP-Z2-9]{10}(?:[A-HJ-NP-Z2-9]{6})?)$/.exec(location.hash);
   if (scanned) {

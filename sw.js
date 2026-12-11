@@ -1,6 +1,6 @@
 // Offline support. Network first, so a new deploy shows up straight away; the saved copy is used only when offline.
-const CACHE = 'skyclass-v10';
-const SHELL = ['./', 'index.html', 'style.css?v=10', 'core.js?v=9', 'sites.js', 'games.js', 'missions.js', 'config.js', 'teacher-tools.js?v=1', 'tug-qr.js?v=3', 'app.js?v=10', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'skyclass-v11';
+const SHELL = ['./', 'index.html', 'style.css?v=11', 'core.js?v=9', 'sites.js', 'games.js', 'missions.js', 'config.js', 'teacher-tools.js?v=1', 'tug-qr.js?v=3', 'app.js?v=11', 'manifest.webmanifest', 'icon.svg'];
 const CDN = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
