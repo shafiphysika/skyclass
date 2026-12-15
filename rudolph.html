@@ -1,0 +1,40 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Where is Rudolph? · Skyclass</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#09234b url(rudolph-winter.jpg) center/cover fixed;color:white;text-align:center;font: bold clamp(17px,2.4vw,26px) "Arial Rounded MT Bold",system-ui}body:before{content:'';position:fixed;inset:0;background:#00153577;z-index:-1}main{max-width:940px;margin:auto;padding:3vh 15px}h1{margin:.3em;text-shadow:0 4px #7d1835;font-size:clamp(32px,5vw,60px)}button,input{font:inherit;border:0;border-radius:20px;padding:15px;margin:7px;max-width:95%;color:#112956;background:#ffe28d;box-shadow:0 5px #c18a36;cursor:pointer}button:active{transform:translateY(4px)}section{background:#062651ed;border:3px solid #ffd583;border-radius:32px;padding:2vh 2vw;margin:15px auto}article{display:grid;grid-template-columns:1fr 1fr}article button{background:#e1fbff;box-shadow:0 5px #57a4ce}article button:nth-child(4n+2),article button:nth-child(4n+3){background:#ffd9da;box-shadow:0 5px #e47381}i{position:fixed;top:-8vh;animation:fall linear infinite;pointer-events:none;z-index:-1}@keyframes fall{to{transform:translate(45px,115vh) rotate(240deg)}}aside{position:fixed;inset:0;background:#043867ed;display:grid;place-content:center;font-size:2em;animation:pop .35s}@keyframes pop{from{transform:scale(.3)}}header{font-size:44px;text-align:left;transition:padding 1s}small{display:block;margin:10px}p{margin:12px}input{background:white;width:85%}
+</style><main></main><script>
+const M=document.querySelector('main'),names=['📖 Story clues','🎧 Listen closely','✍️ Spell the clue','🎙️ Speak to Santa','🔍 Word detective','🛷 Put it in order','💎 Double or safe','🎁 Team showdown'],key='winterQuest17',get=()=>JSON.parse(localStorage.getItem(key)||'{}'),mix=a=>[...a].sort(()=>Math.random()-.5)
+for(let j=0;j<48;j++)document.body.insertAdjacentHTML('beforeend','<i style="left:'+Math.random()*98+'%;animation-duration:'+(6+Math.random()*11)+'s;animation-delay:-'+Math.random()*16+'s">❄</i>')
+let q=[
+['When does the search begin?','The day before Christmas','Christmas morning','New Year’s Eve'],
+['What makes it hard to see?','Thick fog','Heavy rain','Bright sunshine'],
+['Who asks the children for help?','Santa','A bunny','Rudolph'],
+['What clue do the children spot?','A twinkling glow','A green scarf','A silver key'],
+['Where do they find Rudolph?','By the pond','In a toy box','Inside an igloo'],
+['What helps guide the sleigh?','A glowing nose','A map','A candle'],
+['What do the children do at the end?','Dance','Sleep','Hide'],
+['Who leads the flight?','Rudolph','Dasher','Cupid']]
+let words=[['A vehicle that glides on snow','sleigh'],['A small body of water','pond'],['A soft light','glow'],['A house made of snow blocks','igloo'],['You wear these on your hands','mittens'],['A pile of snow blown by wind','snowdrift'],['An animal that pulls the sleigh','reindeer'],['A tiny crystal of snow','snowflake']]
+let say=['Call out the names of two reindeer.','Ask a friend to help you find Rudolph.','Describe the clue in the snow.','Tell Santa where Rudolph is.','Thank the children for helping.']
+let seq=['Santa gets ready.','One reindeer is missing.','The children search.','They spot a glow.','They find Rudolph.','The sleigh takes off.']
+let m,n,p,team,bet,round,miss,bank,rec,parts,stream,run=0
+const btn=(s,a)=>'<button onclick="'+a+'">'+s+'</button>'
+function home(){run++;stop();location.hash='';let d=get();M.innerHTML='<h1>Where is Rudolph?</h1><section>Find eight stars to light the way home.<article>'+names.map((s,i)=>btn(s+(d[i]?' ⭐':''),'start('+i+')')).join('')+'</article>'+btn('My report','report()')+'</section>'}
+function report(){let d=get();M.innerHTML='<section><h1>My rescue report</h1>'+names.map((s,i)=>'<p>'+s+' · '+(d[i]||'—')+'</p>').join('')+'⭐ '+Object.keys(d).length+' / 8 · '+Object.values(d).reduce((a,b)=>a+parseInt(b),0)+' points<small>Saved on this device. Speaking is self-checked.</small>'+btn('Map','home()')+btn('New player','fresh()')+'</section>'}
+function fresh(){if(confirm('Clear this device’s rescue scores for the next player?')){localStorage.removeItem(key);home()}}
+function start(i){run++;m=i;location.hash=i+1;n=p=miss=0;team=[0,0];bank=m===5?seq:m===3?say:[2,4].includes(m)?words:m===1?q.slice(0,6):q;round=m===5?[...seq]:mix(bank);show()}
+function speak(s){speechSynthesis.cancel();let a=new SpeechSynthesisUtterance(s);a.lang='en-US';a.rate=.82;speechSynthesis.speak(a)}
+function stop(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(window.speechSynthesis)speechSynthesis.cancel()}
+async function record(){try{let k=run;let st=await navigator.mediaDevices.getUserMedia({audio:true});if(k!==run){st.getTracks().forEach(t=>t.stop());return}stream=st;parts=[];rec=new MediaRecorder(stream);rec.ondataavailable=e=>parts.push(e.data);rec.onstop=()=>{if(k===run&&document.querySelector('audio'))document.querySelector('audio').src=URL.createObjectURL(new Blob(parts,{type:rec.mimeType}));st.getTracks().forEach(t=>t.stop())};rec.start();mic.innerText='Stop recording';mic.onclick=()=>{rec.stop();mic.innerText='Record again';mic.onclick=record};setTimeout(()=>{if(k===run&&rec.state==='recording'&&stream===st)mic.click()},20000)}catch{mic.innerText='Tell your partner instead'}}
+function show(){stop();run++;if(n===round.length){let d=get();d[m]=p+' pts'+(m===7?' · Red '+team[0]+' / Blue '+team[1]:'');localStorage.setItem(key,JSON.stringify(d));M.innerHTML='<section><h1>⭐ Mission complete!</h1>'+d[m]+'<p>'+btn('Map','home()')+btn('My report','report()')+btn('Play again','start(m)')+'</p></section>';return}
+let a=round[n];bet=1;let x='<h1>'+names[m]+'</h1><section>'+(n+1)+' / '+round.length+'　🪙 '+p+'<header style="padding-left:'+n/round.length*83+'%">🛷</header>'
+if(m===3)x+='<p>'+a+'</p>'+btn('Hear prompt','speak(round[n])')+'<button id=mic onclick="record()">Record</button><br><audio controls></audio><small>Listen back or speak with a partner. Did you say a full sentence?</small>'+btn('Yes, I did','answer(true)')
+else if(m===5)x+='What happens next?<article>'+mix(seq.slice(n)).map(s=>btn(s,'answer('+ (s===a)+')')).join('')+'</article>'
+else if(m===2)x+=a[0]+'<p>'+btn('🔊 Hear the word','speak(round[n][1])')+'</p><form onsubmit="answer(this.elements[0].value.trim().toLowerCase()===round[n][1]);return false"><input required autocomplete=off autocorrect=off spellcheck=false placeholder="Type the word"><button>Check</button></form>'
+else{if(m===7)x+='<p>🔴 '+team[0]+'　🔵 '+team[1]+'</p>Pass the iPad to '+(n%2?'Blue':'Red')
+if(m===6)x+='<p>Safe earns 10. Double earns 20 or costs 10.</p>'+btn('Double','bet=2;this.innerText=\'Double on!\';this.disabled=true')
+x+='<p>'+(m===1?btn('🔊 Listen to the question','speak(round[n][0])'):a[0])+'</p><article>'+mix(m===4?[a[1],...mix(words.filter(w=>w!==a)).slice(0,2).map(w=>w[1])]:a.slice(1)).map(s=>btn(s,'answer('+(s===a[1])+')')).join('')+'</article>'}
+M.innerHTML=x+'<small id=hint></small></section>'+btn('Mission map','home()')}
+function answer(ok){if(document.querySelector('aside'))return;if(!ok){if(!miss&&bet===2)p=Math.max(0,p-10);miss++;hint.textContent='Try again! '+(miss>1?(m===5?round[n]:round[n][1]):'Look for another clue.');return}
+stop();let v=miss?5:10*bet;team[n%2]+=v;p+=v;n++;miss=0;let k=run;M.insertAdjacentHTML('beforeend','<aside>🌟<br>'+['Great work!','Clue found!','Keep going!'][n%3]+'<br>+'+v+'</aside>');try{let ctx=new AudioContext();[523,659,784].forEach((f,i)=>{let o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;g.gain.value=.045;o.connect(g).connect(ctx.destination);o.start(ctx.currentTime+i*.09);o.stop(ctx.currentTime+i*.09+.15)});setTimeout(()=>ctx.close(),700)}catch{}setTimeout(()=>{if(k===run)show()},1200)}
+let id=Number(location.hash.slice(1));id>=1&&id<=8?start(id-1):home()
+</script>
