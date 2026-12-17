@@ -69,7 +69,7 @@
       })).filter(p => p.text.trim());
       cls.goal = { target: int(c && c.goal && c.goal.target, 10, 100000, 300), reward: clip(c && c.goal && c.goal.reward, 60) || 'Game time' };
       // An assignment is either a set played as one game, or one skill station of a story mission.
-      cls.assign = (Array.isArray(c && c.assign) ? c.assign : []).slice(-80).map(a => a && (a.pack ? {
+      cls.assign = (Array.isArray(c && c.assign) ? c.assign : []).slice(-88).map(a => a && (a.pack ? {
         id: typeof a.id === 'string' ? clip(a.id, 40) : uid(), pack: clip(a.pack, 30), skill: SKILL_IDS.includes(a.skill) ? a.skill : 'L', t: int(a.t, 0, 9e15, Date.now()),
       } : {
         id: typeof a.id === 'string' ? clip(a.id, 40) : uid(), setId: clip(a.setId, 40), game: SET_GAME_IDS.includes(a.game) ? a.game : 'flash',
@@ -98,7 +98,7 @@
     if (Array.isArray(raw.sets)) s.sets = raw.sets.slice(0, 100).map(normalizeSet).filter(Boolean);
     if (Array.isArray(raw.packs)) s.packs = raw.packs.slice(0, 60).map(normalizePack).filter(Boolean);
     const setIds = new Set(s.sets.map(x => x.id)), packIds = new Set(s.packs.map(x => x.id));
-    for (const k of s.classes) { k.assign = k.assign.filter(a => a.pack ? packIds.has(a.pack) : setIds.has(a.setId)); for (const id of Object.keys(k.results)) if (!k.assign.some(a => a.id === id)) delete k.results[id]; }
+    for (const k of s.classes) { k.assign = k.assign.filter(a => a.pack ? packIds.has(a.pack) : (/^gb26-[0-7]$/.test(a.id)||setIds.has(a.setId))); for (const id of Object.keys(k.results)) if (!k.assign.some(a => a.id === id)) delete k.results[id]; }
     s.activeClass = s.classes.some(c => c.id === raw.activeClass) ? raw.activeClass : (s.classes[0] ? s.classes[0].id : null);
     return s;
   }

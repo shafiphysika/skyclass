@@ -135,6 +135,35 @@
     top.innerHTML = `<button class="brand" data-act="home">🚀 Skyclass</button>${picker}<button class="pill" data-act="home">Switch view</button>`;
     tabs.innerHTML = (ui.role === 'teacher' || fam ? list : []).map(([id, ic, label]) => `<button data-act="tab" data-tab="${id}" ${ui.tab === id ? 'aria-current="page"' : ''}><span aria-hidden="true">${ic}</span>${label}</button>`).join('');
     app.innerHTML = ui.role === 'teacher' ? teacherHTML() : ui.role === 'student' ? studentHTML() : parentHTML();
+
+    if(ui.role==='teacher' && cls()){
+      const c=cls(), ids=Array.from({length:8},(_,i)=>'gb26-'+i),active=ids.every(id=>c.assign.some(a=>a.id===id))
+      const panel=document.createElement('details')
+      panel.className='panel'
+      panel.innerHTML='<summary>🍪 Cookie Escape · '+esc(c.name)+' · '+(active?'Results':'Activate')+'</summary><p><a href="/gingerbread">Open games</a> · One star for completion and one for 4/5 or higher. Adventure points stay separate.</p>'
+      const button=document.createElement('button')
+      button.textContent=active?'Refresh results':'Activate for this class'
+      const box=document.createElement('div');box.style.overflow='auto'
+      panel.append(button,box);app.prepend(panel)
+      button.onclick=async()=>{
+        if(cls()!==c||ui.role!=='teacher')return
+        if(!active){
+          if(c.assign.length>80)return toast('Assignment limit reached.')
+          ids.forEach(id=>{if(!c.assign.some(a=>a.id===id))c.assign.push({id,setId:'gb26',game:'flash',due:'',t:Date.now()})})
+          save();render();return
+        }
+        button.disabled=true
+        const {data,error}=await sb.from('sky_results').select('student_id,assign_id,best').eq('class_id',c.id).eq('owner',cloud.school).in('assign_id',ids)
+        button.disabled=false
+        if(error){box.textContent=error.message;return}
+        box.innerHTML='<p>1 Escape · 2 Sound · 3 Pirate · 4 Factory · 5 Detective · 6 Voice · 7 Defense · 8 Tug</p><table><tr><th>Student</th>'+ids.map((_,j)=>'<th>M'+(j+1)+'</th>').join('')+'<th>✓ / ✗</th><th>★ /16</th></tr>'+c.students.map(st=>{
+          let pts=0,good=0,wrong=0
+          let cells=ids.map(id=>{let v=data.find(r=>r.assign_id===id&&r.student_id===st.id)?.best||0,n=Math.floor(v/32),a=(v%32).toString(2).split('1').length-1,k=n===5?1+(a>=4):0;good+=a;wrong+=n-a;pts+=k;return '<td style="white-space:nowrap;padding:8px">'+(v?Array.from({length:5},(_,j)=>j>=n?'·':v&(1<<j)?'✓':'✗').join('')+' '+k+'★':'—')+'</td>'}).join('')
+          return '<tr><td>'+esc(st.name)+'</td>'+cells+'<td>'+good+' / '+wrong+'</td><td>'+pts+'</td></tr>'
+        }).join('')+'</table>'
+      }
+      panel.ontoggle=()=>{if(panel.open&&active)button.click()}
+    }else if(ui.role==='student'&&fam&&cls()?.assign.some(a=>a.id==='gb26-0')) app.insertAdjacentHTML('afterbegin','<a href="/gingerbread">🍪 Cookie Escape · 薑餅大冒險</a>')
     if (ui.role === 'teacher' && ui.tab === 'tools') paintTimer();
   }
 
