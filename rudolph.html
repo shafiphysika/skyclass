@@ -16,6 +16,17 @@ header{font-size:34px;background:linear-gradient(#6fdbff,#6fdbff) left 93%/100% 
 @media(max-width:800px){nav{grid-template-columns:repeat(2,1fr)}nav button{padding-top:60px}}
 @media(max-width:550px){article{grid-template-columns:1fr}.pairs button{margin:5px 0;padding:6px}main{padding:8px}}
 @media(prefers-reduced-motion:reduce){header{animation:none}}
+
+aside.verdict{z-index:10;background:#052c31f7;color:white;font-size:clamp(19px,3vw,34px);padding:5vw;overflow:auto;animation:pop .18s}
+aside.incorrect{background:#531632f7}
+.verdict strong{color:#9dffca;font-size:1.5em}
+.incorrect strong{color:#ffccba}
+.verdict p{overflow-wrap:anywhere;max-width:85vw}
+.verdict button{margin:20px auto;min-width:180px}
+details{font-size:18px;text-align:left;padding:12px;overflow-wrap:anywhere}
+summary{cursor:pointer;color:#ffe28d}
+details p{border-top:1px solid #fff4;padding:10px}
+@media(prefers-reduced-motion:reduce){aside.verdict{animation:none}}
 </style><main></main><script>
 const M=document.querySelector('main'),names=['📖 Story clues','🎧 Listen closely','✍️ Spell the clue','🎙️ Speak to Santa','🔍 Word detective','🛷 Put it in order','💎 Double or safe','🎁 Team showdown'],key='winterQuest17',get=()=>JSON.parse(localStorage.getItem(key)||'{}'),mix=a=>[...a].sort(()=>Math.random()-.5)
 for(let j=0;j<48;j++)document.body.insertAdjacentHTML('beforeend','<i style="left:'+Math.random()*98+'%;animation-duration:'+(6+Math.random()*11)+'s;animation-delay:-'+Math.random()*16+'s">❄</i>')
@@ -52,9 +63,18 @@ function home(){
 function practiceButton(i){
  return stats[i]?.wrong?.length?btn('Practice '+stats[i].wrong.length,'start('+i+',true)'):''
 }
+let attempt,locked=false
+const escapeText=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function summaryText(a){
+ const count=a.rows.filter(r=>r.ok).length
+ return a.m===3?count+' spoken · '+(a.rows.length-count)+' skipped':count+' correct · '+(a.rows.length-count)+' wrong · '+Math.round(count*100/a.rows.length)+'%'
+}
+function historyPanel(){
+ return (stats.log||[]).map(a=>'<details><summary>'+names[a.m]+' · '+(a.practice?'Practice':'Scored')+' · '+new Date(a.time).toLocaleString()+'<br>'+summaryText(a)+' · '+a.rows.length+'/'+a.total+(a.practice?'':' · '+a.points+' pts')+'</summary>'+a.rows.map((r,i)=>'<p>'+(i+1)+'. '+(r.team||'')+(r.ok?' ✅ ':' ❌ ')+escapeText(r.prompt)+'<br>'+escapeText(r.choice)+(r.ok?'':' → '+escapeText(r.expected))+(a.practice?'':' · '+r.delta+' pts')+'</p>').join('')+'</details>').join('')
+}
 function report(){
  let d=get()
- M.innerHTML='<section><h1>My rescue report</h1>'+names.map((s,i)=>'<div class=row>'+s+' · '+(d[i]||'—')+(stats[i]&&i!==3?'<small>First try '+stats[i].first+' / '+stats[i].total+(i===7?'':' · Best streak '+stats[i].best)+'</small>':'')+practiceButton(i)+'</div>').join('')+'⭐ '+Object.keys(d).length+' / 8 · '+Object.values(d).reduce((a,b)=>a+parseInt(b),0)+' points<small>Latest scores on this device. Speaking is self-checked.</small>'+btn('Map','home()')+btn('New player','fresh()')+'</section>'
+ M.innerHTML='<section><h1>My rescue report</h1>'+names.map((s,i)=>'<div class=row>'+s+' · '+(d[i]||'—')+(stats[i]&&i!==3?'<small>First try '+stats[i].first+' correct · '+(stats[i].total-stats[i].first)+' wrong'+(i===7?'':' · Best streak '+stats[i].best)+'</small>':'')+practiceButton(i)+'</div>').join('')+'⭐ '+Object.keys(d).length+' / 8 · '+Object.values(d).reduce((a,b)=>a+parseInt(b),0)+' points<small>Latest scores on this device. Speaking is self-checked.</small><h2>Answer history</h2><small>Last 50 rounds on this device, including unfinished rounds.</small>'+historyPanel()+btn('Map','home()')+btn('New player','fresh()')+'</section>'
 }
 function finish(){
  let d=get(),wrong=[...new Set(errors)]
@@ -66,41 +86,88 @@ function finish(){
  }
  save()
  const result=m===7?(team[0]===team[1]?'Tie!':team[0]>team[1]?'Red wins!':'Blue wins!'):m===3?'Speaking complete':(round.length-wrong.length)+' / '+round.length+' on the first try'
- M.innerHTML='<section><h1>⭐ '+(review?'Practice':'Mission')+' complete!</h1><p>'+result+'</p>'+(review?'Your mission score stays the same.':d[m])+ '<p>'+practiceButton(m)+btn('Map','home()')+btn('My report','report()')+btn('Play again','start(m)')+'</p></section>'
+ M.innerHTML='<section><h1>⭐ '+(review?'Practice':'Mission')+' complete!</h1><p>'+result+'</p>'+'<p>'+summaryText(attempt)+'</p>'+(review?'Your mission score stays the same.':d[m])+ '<p>'+practiceButton(m)+btn('Map','home()')+btn('My report','report()')+btn('Play again','start(m)')+'</p></section>'
 }
 function matchCard(el,col,id){
  if(document.querySelector('aside')||(miss&&col===0))return
  if(col===0){selected?.el.classList.remove('chosen');selected={el,id};el.classList.add('chosen');speak(words[id][0]);return}
  if(!selected){hint.textContent='Tap a clue on the left first.';return}
  let j=round.indexOf(words[selected.id]);[round[n],round[j]]=[round[j],round[n]]
- if(id!==selected.id){answer(false);return}
- selected=null;answer(true)
+ if(id!==selected.id){answer(false,words[id][1]);return}
+ selected=null;answer(true,words[id][1])
 }
 function fresh(){if(confirm('Clear this device’s rescue scores for the next player?')){localStorage.removeItem(key);localStorage.removeItem(meta);stats.pet=0;location.reload()}}
-function start(i,practice=false){stop();review=practice;errors=[];streak=best=0;shield=false;used=false;selected=null;truth=[mix([true,true,false,false]),mix([true,true,false,false])];run++;m=i;history.replaceState(null,'','#'+(i+1));n=p=miss=0;team=[0,0];document.body.dataset.mission=i;document.body.style.backgroundImage="url(rudolph-scenes/"+i+".jpg)";bank=m===5?seq:m===3?say:[2,4].includes(m)?words:m===1?listening:q;round=practice?mix(stats[i].wrong.map(j=>bank[j])):m===5?[...seq]:mix(bank);show()}
+function start(i,practice=false){stop();attempt={time:Date.now(),practice,m:i,rows:[],points:0};review=practice;errors=[];streak=best=0;shield=false;used=false;selected=null;truth=[mix([true,true,false,false]),mix([true,true,false,false])];run++;m=i;history.replaceState(null,'','#'+(i+1));n=p=miss=0;team=[0,0];document.body.dataset.mission=i;document.body.style.backgroundImage="url(rudolph-scenes/"+i+".jpg)";bank=m===5?seq:m===3?say:[2,4].includes(m)?words:m===1?listening:q;round=practice?mix(stats[i].wrong.map(j=>bank[j])):m===5?[...seq]:mix(bank);show()}
 function fallbackVoice(s){speechSynthesis.cancel();let a=new SpeechSynthesisUtterance(s);a.lang='en-US';a.rate=.82;speechSynthesis.speak(a)}
 const voiceFiles={"When does the search begin?": "rudolph-audio/0.mp3", "What makes it hard to see?": "rudolph-audio/1.mp3", "Who asks the children for help?": "rudolph-audio/2.mp3", "What clue do the children spot?": "rudolph-audio/3.mp3", "Where do they find Rudolph?": "rudolph-audio/4.mp3", "What helps guide the sleigh?": "rudolph-audio/5.mp3", "What do the children do at the end?": "rudolph-audio/6.mp3", "Who leads the flight?": "rudolph-audio/7.mp3", "A vehicle that glides on snow": "rudolph-audio/8.mp3", "sleigh": "rudolph-audio/9.mp3", "A small body of water": "rudolph-audio/10.mp3", "pond": "rudolph-audio/11.mp3", "A soft light": "rudolph-audio/12.mp3", "glow": "rudolph-audio/13.mp3", "A house made of snow blocks": "rudolph-audio/14.mp3", "igloo": "rudolph-audio/15.mp3", "You wear these on your hands": "rudolph-audio/16.mp3", "mittens": "rudolph-audio/17.mp3", "A pile of snow blown by wind": "rudolph-audio/18.mp3", "snowdrift": "rudolph-audio/19.mp3", "An animal that pulls the sleigh": "rudolph-audio/20.mp3", "reindeer": "rudolph-audio/21.mp3", "A tiny crystal of snow": "rudolph-audio/22.mp3", "snowflake": "rudolph-audio/23.mp3", "Call out the names of two reindeer.": "rudolph-audio/24.mp3", "Ask a friend to help you find Rudolph.": "rudolph-audio/25.mp3", "Describe the clue in the snow.": "rudolph-audio/26.mp3", "Tell Santa where Rudolph is.": "rudolph-audio/27.mp3", "Thank the children for helping.": "rudolph-audio/28.mp3", "What happens next?": "rudolph-audio/29.mp3", "Correct. Follow the trail!": "rudolph-audio/30.mp3", "Try that clue again.": "rudolph-audio/31.mp3", "Listen for the word that means light.": "rudolph-audio/32.mp3", "Listen for the animal by the pond.": "rudolph-audio/33.mp3", "Listen for something warm to wear.": "rudolph-audio/34.mp3", "Listen for the place made of snow.": "rudolph-audio/35.mp3", "Listen for what Santa rides.": "rudolph-audio/36.mp3", "Listen for what fell from the sky.": "rudolph-audio/37.mp3"};const narrator=new Audio(); function speak(s){narrator.pause();if(!voiceFiles[s])return fallbackVoice(s);narrator.src=voiceFiles[s];narrator.play().catch(()=>fallbackVoice(s))} function stop(){narrator.pause();if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(window.speechSynthesis)speechSynthesis.cancel()}
 async function record(){try{let k=run;let st=await navigator.mediaDevices.getUserMedia({audio:true});if(k!==run){st.getTracks().forEach(t=>t.stop());return}stream=st;parts=[];rec=new MediaRecorder(stream);rec.ondataavailable=e=>parts.push(e.data);rec.onstop=()=>{if(k===run&&document.querySelector('audio'))document.querySelector('audio').src=URL.createObjectURL(new Blob(parts,{type:rec.mimeType}));st.getTracks().forEach(t=>t.stop())};rec.start();mic.innerText='Stop recording';mic.onclick=()=>{rec.stop();mic.innerText='Record again';mic.onclick=record};setTimeout(()=>{if(k===run&&rec.state==='recording'&&stream===st)mic.click()},20000)}catch{mic.innerText='Tell your partner instead'}}
-function show(){stop();run++;if(n===round.length)return finish();
-let a=round[n];bet=1;let x='<h1>'+names[m]+'</h1><section><div class=hud>'+(review?'Practice · ':'')+(n+1)+' / '+round.length+'　🪙 '+p+(m===7?'':'　🔥 '+streak)+'</div><header style="padding-left:'+n/round.length*84+'%">'+pets[stats.pet||0]+'</header>'
-if(m===3)x+='<p>'+a+'</p>'+btn('Hear prompt','speak(round[n])')+'<button id=mic onclick="record()">Record</button><br><audio controls></audio><small>Listen back or speak with a partner. Did you say a full sentence?</small>'+btn('Yes, I did','answer(true)')
+function show(){stop();run++;locked=false;if(n===round.length)return finish();
+let a=round[n];bet=1;let x='<h1>'+names[m]+'</h1><section><div class=hud>'+(review?'Practice · ':'')+(n+1)+' / '+round.length+(review?'':'　🪙 '+p)+'　✅ '+(n-errors.length)+'　❌ '+errors.length+(m===7?'':'　🔥 '+streak)+'</div><header style="padding-left:'+n/round.length*84+'%">'+pets[stats.pet||0]+'</header>'
+if(m===3)x+='<p>'+a+'</p>'+btn('Hear prompt','speak(round[n])')+'<button id=mic onclick="record()">Record</button><br><audio controls></audio><small>Listen back or speak with a partner. Did you say a full sentence?</small>'+btn('Yes, I did','answer(true)')+btn('Skip','answer(false)')
 else if(m===4){
  const group=round.slice(n,n+4-n%4)
  x+='<p>Tap a clue, then its word.</p><div class=pairs>'+[0,1].map(col=>'<div>'+mix(group).map(w=>btn(w[col],'matchCard(this,'+col+','+words.indexOf(w)+')')).join('')+'</div>').join('')+'</div>'
 }
 else if(m===7){
  const fact=truth[n%2][Math.floor(n/2)]?a[1]:a[2],correct=fact===a[1];
- x+='<p>🔴 '+team[0]+'　🔵 '+team[1]+'</p><p>Pass to '+(n%2?'Blue':'Red')+'. Judge the answer.</p><blockquote>'+a[0]+'<br>“'+fact+'”</blockquote>'+btn('👍 True','answer('+correct+')')+btn('👎 False','answer('+!correct+')')
+ x+='<p>🔴 '+team[0]+'　🔵 '+team[1]+'</p><p>Pass to '+(n%2?'Blue':'Red')+'. Judge the answer.</p><blockquote>'+a[0]+'<br>“'+fact+'”</blockquote>'+btn('👍 True','answer('+correct+',this.innerText)')+btn('👎 False','answer('+!correct+',this.innerText)')
 }
-else if(m===5)x+='<small>'+seq.slice(0,n).join(' ')+'</small>What happens next?<article>'+mix(seq.slice(n)).map(s=>btn(s,'answer('+ (s===a)+')')).join('')+'</article>'
-else if(m===2)x+=a[0]+'<p>'+btn('🔊 Hear the word','speak(round[n][1])')+'</p><form onsubmit="answer(this.elements[0].value.trim().toLowerCase()===round[n][1]);return false"><input required autocomplete=off autocorrect=off spellcheck=false placeholder="Type or tap letters"><div class=tiles>'+mix([...a[1]]).map(l=>btn(l,"event.preventDefault();this.form.elements[0].value+=this.innerText")).join("")+'</div><button type=button onclick="this.form.reset()">Clear</button><button>Check</button></form>'
+else if(m===5)x+='<small>'+seq.slice(0,n).join(' ')+'</small>What happens next?<article>'+mix(seq.slice(n)).map(s=>btn(s,'answer('+ (s===a)+',this.innerText)')).join('')+'</article>'
+else if(m===2)x+=a[0]+'<p>'+btn('🔊 Hear the word','speak(round[n][1])')+'</p><form onsubmit="answer(this.elements[0].value.trim().toLowerCase()===round[n][1],this.elements[0].value.trim());return false"><input required autocomplete=off autocorrect=off spellcheck=false maxlength=48 placeholder="Type or tap letters"><div class=tiles>'+mix([...a[1]]).map(l=>btn(l,"event.preventDefault();this.form.elements[0].value+=this.innerText")).join("")+'</div><button type=button onclick="this.form.reset()">Clear</button><button>Check</button></form>'
 else{if(m===7)x+='<p>🔴 '+team[0]+'　🔵 '+team[1]+'</p>Pass the iPad to '+(n%2?'Blue':'Red')
-if(m===6)x+='<p>Safe earns 10. Double earns 20 or costs 10.</p>'+btn('Double','bet=2;this.innerText=\'Double on!\';this.disabled=true')
-x+='<p>'+(m===1?btn('🔊 Listen to the question','speak(round[n][0])'):a[0])+'</p><article>'+mix(m===4?[a[1],...mix(words.filter(w=>w!==a)).slice(0,2).map(w=>w[1])]:a.slice(1)).map(s=>btn(s,'answer('+(s===a[1])+')')).join('')+'</article>'}
+if(m===6&&!review)x+='<p>Safe earns 10. Double earns 20 or costs 10.</p>'+btn('Double','bet=2;this.innerText=\'Double on!\';this.disabled=true')
+x+='<p>'+(m===1?btn('🔊 Listen to the question','speak(round[n][0])'):a[0])+'</p><article>'+mix(m===4?[a[1],...mix(words.filter(w=>w!==a)).slice(0,2).map(w=>w[1])]:a.slice(1)).map(s=>btn(s,'answer('+(s===a[1])+',this.innerText)')).join('')+'</article>'}
 if(![3,7].includes(m)&&!review)x+='<div class=power>'+(shield?'🛡️ Streak protected':used?'':btn('🛡️ Protect streak','shield=used=true;this.parentNode.textContent="🛡️ Streak protected"'))+'</div>'
 M.innerHTML=x+btn('🔊 Replay', 'readPrompt()')+'<small id=hint></small></section>'+btn('Mission map','home()');readPrompt()}
 function readPrompt(){if(m===4){if(selected)speak(words[selected.id][0]);else speak('Tap a clue on the left, then find its word.');return}const a=round[n];speak(m===5?'What happens next?':m===3?a:m===4?a[0]:a[0])}
-function answer(ok){if(document.querySelector('aside'))return;if(!ok){if(!miss){if(shield)shield=false;else streak=0;errors.push(bank.indexOf(round[n]));let el=document.querySelector(".power");if(el&&used)el.textContent="Shield used"}if(!miss&&bet===2){p=Math.max(0,p-10);document.querySelector(".hud").textContent=(n+1)+" / "+round.length+" · "+p+" points"}miss++;speak('Try that clue again.');hint.textContent='Try again! '+(miss>1?(m===5?round[n]:round[n][1]):'Look for another clue.');return}
-stop();if(!miss)streak++;best=Math.max(best,streak);let v=miss?5:10*bet;team[n%2]+=v;p+=v;n++;miss=0;let k=run;M.insertAdjacentHTML('beforeend','<aside>🌟<br>'+['Great work!','Clue found!','Keep going!'][n%3]+'<br>+'+v+'</aside>');try{let ctx=new AudioContext();[523,659,784].forEach((f,i)=>{let o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;g.gain.setValueAtTime(.001,ctx.currentTime+i*.09);g.gain.exponentialRampToValueAtTime(.055,ctx.currentTime+i*.09+.02);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+i*.09+.24);o.connect(g).connect(ctx.destination);o.start(ctx.currentTime+i*.09);o.stop(ctx.currentTime+i*.09+.25)});setTimeout(()=>ctx.close(),700)}catch{}setTimeout(()=>{if(k===run)show()},950)}
+
+function answer(ok,choice){
+ if(locked||n>=round.length)return
+ locked=true
+ stop()
+ const a=round[n],side=n%2
+ let prompt=a[0],expected=a[1]
+ if(m===3){prompt=a;choice=ok?'Spoken':'Skipped';expected='Practice with a partner'}
+ if(m===5){prompt='Next after '+(n?seq[n-1]:'the beginning');expected=a}
+ if(m===7){
+  const yes=truth[side][Math.floor(n/2)]
+  prompt+=' “'+a[yes?1:2]+'”'
+  expected=(yes?'True':'False')+' · '+a[1]
+ }
+ const protectedMiss=!ok&&shield
+ if(ok)streak++
+ else{
+  errors.push(bank.indexOf(a))
+  if(shield)shield=false
+  else streak=0
+ }
+ best=Math.max(best,streak)
+ const delta=review?0:ok?10*bet:bet===2?-Math.min(10,p):0
+ team[side]+=delta
+ p+=delta
+ attempt.total=round.length
+ attempt.rows.push({prompt,choice,expected,ok,delta,team:m===7?(side?'Blue':'Red'):''})
+ attempt.points=p
+ if(!stats.log)stats.log=[]
+ if(attempt.rows.length===1){stats.log.unshift(attempt);stats.log.length=Math.min(stats.log.length,50)}
+ save()
+ n++
+ const label=m===3?(ok?'Spoken':'Skipped'):(ok?'Correct!':'Incorrect')
+ const feedback=ok?escapeText(choice):'Your answer · '+escapeText(choice)+'<br>Correct answer · '+escapeText(expected)
+ const score=review?'Practice · Score unchanged':(delta>0?'+':'')+delta+' points'+(protectedMiss?' · Streak protected':'')
+ M.querySelectorAll('button,input').forEach(el=>el.disabled=true)
+ M.insertAdjacentHTML('beforeend','<aside role="alertdialog" aria-label="'+label+'" class="verdict '+(ok?'':'incorrect')+'"><strong>'+(ok?'🌟 ':'✘ ')+label+'</strong><p>'+(m===3?escapeText(prompt):feedback)+'</p><div>'+score+'</div><small>'+summaryText(attempt)+'</small><button disabled id="advance">'+(n===round.length?'See results':'Next →')+'</button></aside>')
+ const advance=document.getElementById('advance'),token=run
+ setTimeout(()=>{if(token===run){advance.disabled=false;advance.onclick=()=>{advance.disabled=true;show()}}},450)
+ try{
+  let ctx=new AudioContext()
+  ;(ok?[523,659,784]:[392,294]).forEach((f,i)=>{
+   const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.13
+   o.frequency.value=f;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.06,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+.27)
+   o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.28)
+  })
+  setTimeout(()=>ctx.close(),800)
+ }catch{}
+}
 window.addEventListener("hashchange",()=>{const v=Number(location.hash.slice(1));if(Number.isInteger(v)&&v>=1&&v<=8&&m!==v-1)start(v-1);else if(!v)home()});let id=Number(location.hash.slice(1));Number.isInteger(id)&&id>=1&&id<=8?start(id-1):home()
 </script>
