@@ -145,6 +145,13 @@
       button.textContent=active?'Refresh results':'Activate for this class'
       const box=document.createElement('div');box.style.overflow='auto'
       panel.append(button,box);app.prepend(panel)
+      const groupClasses=state.classes.filter(k=>/60[0-9](?![0-9])/.test(k.name)&&/da[ -]?zhu|大竹/i.test((k.school||'')+' '+k.name)&&k.assign.length<=80&&!k.assign.some(a=>a.id==='gb26-0'))
+      if(groupClasses.length&&isOwner()){
+        const all=document.createElement('button')
+        all.textContent='Activate Dazhu · '+groupClasses.map(k=>k.name).join(', ')
+        all.onclick=()=>{for(const k of groupClasses)for(const id of ids)k.assign.push({id,setId:'gb26',game:'flash',due:'',t:Date.now()});save();render()}
+        panel.append(all)
+      }
       button.onclick=async()=>{
         if(cls()!==c||ui.role!=='teacher')return
         if(!active){

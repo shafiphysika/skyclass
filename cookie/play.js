@@ -11,7 +11,7 @@ function demo(){guest=true;user={student:{name:'Practice',points:0},class:{name:
 function enter(){hat=Number(localStorage.getItem(key()))||0;intro.play().catch(()=>{});let n=Number(url.get('m'));if(n>=1&&n<=8)start(n-1);else home()}
 function head(){return '<header>'+btn('🗺 Map','home()','mini')+esc(user.student.name)+' · '+esc(user.class.name)+' '+(guest?'Practice':'★ '+total()+'/16')+btn('👤 Profile','profile()','mini')+btn(muted?'🔇':'🔊','mute(this)','mini')+btn('Exit','location.replace(location.pathname)','mini')+'</header>'}
 function mute(b){muted=!muted;intro.pause();speechSynthesis.cancel();b.textContent=muted?'🔇':'🔊'}
-function stop(){run++;m=-1;busy=false;release();speechSynthesis.cancel();if(channel)db.removeChannel(channel);channel=null;game='';peer=0;mask=0;players={};mode=''}
+function stop(){voice.pause();run++;m=-1;busy=false;release();speechSynthesis.cancel();if(channel)db.removeChannel(channel);channel=null;game='';peer=0;mask=0;players={};mode=''}
 function home(){stop();ui.innerHTML=head()+'<h1>Cookie Escape</h1><small>Choose a mission · 選擇任務</small><article>'+names.map((s,n)=>btn('<b>'+icons[n]+'</b>'+ (n+1)+' · '+s+'<small>'+zh[n]+' · '+(done[n]>=160?'★ '+points(done[n])+'/2':Math.floor((done[n]||0)/32)+'/5')+'</small>','start('+n+')')).join('')+'</article>'}
 function profile(){stop();ui.innerHTML=head()+'<section><h2>'+hats[hat]+' '+esc(user.student.name)+'</h2>Skyclass '+Number(user.student.points||0)+' · Cookie ★ '+total()+'/16 · 🪙 '+coins()+'<small>1 ★ Finish · 1 ★ Get 4/5 first try · 完成一分，答對四題再一分</small>'+hats.map((s,n)=>btn(n<=coins()/30?s:'🔒'+30*n,'wear('+n+')','mini')).join('')+'<table>'+names.map((s,n)=>{let v=done[n]||0;return '<tr><td>'+s+'</td><td>'+Array.from({length:5},(_,j)=>j>=Math.floor(v/32)?'○':v&(1<<j)?'✅':'❌').join(' ')+'</td><td>★ '+points(v)+'</td></tr>'}).join('')+'</table></section>'}
 function coins(){return Object.values(done).reduce((s,n)=>s+10*count(n%32)+10*points(n),0)}
@@ -25,16 +25,17 @@ if(m===3){words=mix(p.split(' '));built=[];html='<output id=line>…</output>'+w
 else if(m===5){html=btn('🎙 Record 錄音','record(this)')+btn('Say to a partner · 對同學說','reveal()','mini')+'<div id=playback></div><div id=options></div>'}
 else html=options()
 ui.innerHTML=head()+'<aside>'+(m===0?btn('⬆ Jump','jump=performance.now()'):m===7?'<header id=score></header>':'')+'</aside><section>'+icons[m]+' '+names[m]+' · '+(i+1)+'/5 '+(practice?'Practice':'')+'<h2 id=prompt>'+ (m===1?'Listen · 聽一聽':p)+'</h2>'+btn('🔊 Listen','listen()','mini')+btn('繁中 Help','help()','mini')+'<output id=hint></output>'+html+'</section>'
-if(m===1)listen();if(m===7)score()}
+if(m===1){muted=false;listen()};if(m===7)score()}
 function options(){return choices.map((a,n)=>btn((m===2?'🔑 ':m===4?'🔍 ':m===6?'🛡️ ':'')+a,'answer('+n+')')).join('')}
-function listen(){muted=false;say(clues[m][i].split('|')[0])}
+let voice=new Audio()
+function listen(){if(muted)return;if(m===1){voice.src='cookie/listen'+i+'.mp3';voice.play().catch(()=>say(clues[1][i].split('|')[0]));return}say(clues[m][i].split('|')[0])}
 function help(){$('hint').textContent=hints[m*5+i];say(hints[m*5+i].split(' ').at(-1),true)}
 function addWord(n,b){b.disabled=true;built.push(words[n]);$('line').textContent=built.join(' ');if(built.length===words.length)finish(built.join(' ')===clues[m][i],clues[m][i])}
 function answer(n){finish(choices[n]===target,target)}
 function release(){if(rec?.state==='recording')rec.stop();stream?.getTracks().forEach(t=>t.stop());if(clip)URL.revokeObjectURL(clip);clip=null}
 function reveal(){if(rec?.state==='recording')rec.stop();$('prompt').textContent=clues[m][i].split('|')[0].replace(target,'_____');$('options').innerHTML=options()}
 async function record(b){if(rec?.state==='recording'){rec.stop();return}let token=run;try{let s=await navigator.mediaDevices.getUserMedia({audio:true});if(token!==run||!b.isConnected){s.getTracks().forEach(t=>t.stop());return}stream=s;let r=rec=new MediaRecorder(s),parts=[];r.ondataavailable=e=>parts.push(e.data);r.onstop=()=>{s.getTracks().forEach(t=>t.stop());if(!b.isConnected)return;clip=URL.createObjectURL(new Blob(parts,{type:r.mimeType}));$('playback').innerHTML='<audio controls src="'+clip+'"></audio>';b.disabled=true;b.textContent='Recorded';reveal()};r.start();b.textContent='⏹ Stop';setTimeout(()=>{if(r.state==='recording')r.stop()},8000)}catch{stream?.getTracks().forEach(t=>t.stop());b.textContent='Use partner mode 請對同學說'}}
-async function finish(ok,correct){if(busy)return;busy=true;release();speechSynthesis.cancel();win=ok;tone(ok);if(ok)mask|=1<<i;let value=(i+1)*32+mask
+async function finish(ok,correct){if(busy)return;busy=true;voice.pause();release();speechSynthesis.cancel();win=ok;tone(ok);if(ok)mask|=1<<i;let value=(i+1)*32+mask
 let d=document.createElement('dialog');ui.append(d);d.innerHTML='<b>'+(ok?'🎉':'💡')+'</b><h1>'+(ok?'Nice work!':'Keep going!')+'</h1>'+(ok?'答對了 · +10 🪙':'再加油 · '+correct)+'<p>'+hints[m*5+i]+'</p><output id=status></output>';d.showModal();d.oncancel=e=>e.preventDefault();if(game)broadcast('pull',{game,id:me,n:count(mask),end:i===4})
 async function save(){try{if(!guest&&!practice){$('status').textContent='Saving…';if(!await rpc('sky_family_play',{p_code:code,p_assign:'gb26-'+m,p_score:value,p_total:191}))throw Error()}if(!practice)done[m]=value;$('status').textContent=guest||practice?'Practice · 練習':'✓ Skyclass';let next=document.createElement('button');next.textContent=i===4?'Finish · 完成':'Next →';next.onclick=()=>{d.remove();if(++i<5)question();else complete()};d.append(next)}catch{$('status').textContent='Not saved · 尚未儲存';let b=document.createElement('button');b.textContent='Retry save';b.onclick=()=>{b.remove();save()};d.append(b)}}save()}
 function complete(){mode='end';ui.innerHTML=head()+'<aside></aside><section><h1>'+count(mask)+' / 5</h1>'+ (practice?'Practice':('★ '+points(done[m])+' / 2'))+'<p id=score></p>'+btn('My report','profile()')+btn('Map','home()')+'</section>';if(m===7)score()}
