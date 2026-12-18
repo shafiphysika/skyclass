@@ -272,18 +272,24 @@
       <label class="wide">Message<textarea name="text" rows="3" maxlength="2000" required placeholder="Bring your library book on Thursday."></textarea></label>
       <button class="btn">Post to class</button></form><div class="posts">${postsHTML(c, true)}</div>`;
   }
+  function studentDisplayId(c, s) {
+    const prefix = c.id + '-';
+    const seat = s.id.startsWith(prefix) ? s.id.slice(prefix.length) : '';
+    return linkedPoints(c) && /^[1-9]\d?$/.test(seat) ? seat.padStart(2, '0') : s.id;
+  }
+  const studentIdBadge = (c, s) => `<span class="student-id" aria-label="Student ID ${esc(studentDisplayId(c, s))}">ID ${esc(studentDisplayId(c, s))}</span>`;
   function boardHTML(c) {
     const skill = C.SKILLS.find(s => s.id === ui.skill) || C.SKILLS[0];
     if (linkedPoints(c)) return `${skyHTML(c, true)}
       <section class="panel linked-stars"><div><h2>${esc(c.name)} · Quick points</h2><p>Tap a student for ${esc(skill.label)}, or select several. Awards save to ClassGrove.</p></div><button class="pill" data-act="refreshpoints">Refresh stars</button></section>
       <div class="skills" role="group" aria-label="Reason for the star">${C.SKILLS.map(s => `<button data-act="skill" data-id="${s.id}" aria-pressed="${s.id === skill.id}">${s.icon} ${s.label} <b>+${s.points}</b></button>`).join('')}</div>
       <div class="bar quick-awards"><button class="btn" data-act="giveall" ${awardPending ? 'disabled' : ''}>Everyone +1</button><button class="pill" data-act="giveselected" ${!selectedLearners.size || awardPending ? 'disabled' : ''}>Award selected (${selectedLearners.size})</button><button class="pill" data-act="undo" ${lastSharedAward?.classId !== c.id || awardPending ? 'disabled' : ''}>Undo last award</button>${retryAward?.request.p_class === c.id ? `<button class="pill" data-act="retryshared" ${awardPending ? "disabled" : ""}>Retry last save</button>` : ""}<span id="award-status" role="status"></span></div>
-      <div class="cards">${c.students.map(s => `<div class="card" data-sid="${esc(s.id)}"><button class="give" data-act="give" data-sid="${esc(s.id)}" ${awardPending ? 'disabled' : ''} aria-label="Award ${esc(s.name)}">${avatar(s)}<span class="nm">${esc(s.name)}</span><span class="pts">${s.points}</span></button><label class="award-select"><input type="checkbox" data-change="award-selection" value="${esc(s.id)}" ${selectedLearners.has(s.id) ? 'checked' : ''} aria-label="Select ${esc(s.name)}"> Select</label><button class="prof" data-act="profile" data-sid="${esc(s.id)}" aria-label="${esc(s.name)}: photo and notes">📝</button></div>`).join('')}</div>`;
+      <div class="cards">${c.students.map(s => `<div class="card" data-sid="${esc(s.id)}"><button class="give" data-act="give" data-sid="${esc(s.id)}" ${awardPending ? 'disabled' : ''} aria-label="Award ${esc(s.name)}, student ID ${esc(studentDisplayId(c, s))}">${avatar(s)}<span class="nm">${esc(s.name)}</span>${studentIdBadge(c,s)}<span class="pts">${s.points}</span></button><label class="award-select"><input type="checkbox" data-change="award-selection" value="${esc(s.id)}" ${selectedLearners.has(s.id) ? 'checked' : ''} aria-label="Select ${esc(s.name)}"> Select</label><button class="prof" data-act="profile" data-sid="${esc(s.id)}" aria-label="${esc(s.name)}: photo and notes">📝</button></div>`).join('')}</div>`;
     return `${skyHTML(c, true)}
       <div class="skills" role="group" aria-label="Reason for the star">${C.SKILLS.map(s => `<button data-act="skill" data-id="${s.id}" aria-pressed="${s.id === skill.id}">${s.icon} ${s.label} <b>+${s.points}</b></button>`).join('')}</div>
       <div class="bar"><p>Tap a student to give <b>${skill.icon} ${skill.label}</b>.</p><button class="pill" data-act="giveall">Whole class +1</button><button class="pill" data-act="undo" ${last ? '' : 'disabled'}>Undo</button></div>
       <div class="cards">${c.students.map((s, i) => `<div class="card" style="--h:${hash(s.id) % 360};--i:${i}" data-sid="${esc(s.id)}">
-        <button class="give" data-act="give" data-sid="${esc(s.id)}" aria-label="Give ${esc(s.name)} a star">${avatar(s)}<span class="nm">${esc(s.name)}</span><span class="pts">${s.points}</span></button>
+        <button class="give" data-act="give" data-sid="${esc(s.id)}" aria-label="Give ${esc(s.name)} a star, student ID ${esc(studentDisplayId(c, s))}">${avatar(s)}<span class="nm">${esc(s.name)}</span>${studentIdBadge(c,s)}<span class="pts">${s.points}</span></button>
         <button class="minus" data-act="take" data-sid="${esc(s.id)}" aria-label="Take 1 star from ${esc(s.name)}">−</button>
         <button class="prof" data-act="profile" data-sid="${esc(s.id)}" aria-label="${esc(s.name)}: photo and notes">📝</button></div>`).join('')}</div>`;
   }
@@ -1488,7 +1494,7 @@
     const u = cloud.users.find(x => x.class_id === c.id && x.student_id === s.id), p = cloud.pins.find(x => x.class_id === c.id && x.student_id === s.id);
     const notes = cloud.notes.filter(n => n.class_id === c.id && n.student_id === s.id);
     openDlg(`<div class="phead"><span>${esc(s.name)}</span><button class="pill" data-act="closedlg">Close</button></div>
-      <div class="profile"><section class="panel pcard">${avatar(s)}<div><h2>${esc(s.name)}</h2><p class="bigpts"><b>${s.points}</b> stars</p>
+      <div class="profile"><section class="panel pcard">${avatar(s)}<div><h2>${esc(s.name)}</h2><p><strong>Student ID</strong> ${esc(studentDisplayId(c,s))}</p><p class="bigpts"><b>${s.points}</b> stars</p>
         ${u ? `<p>Username <b>${esc(u.username)}</b>${p ? ` · PIN ${[...p.pin].map(d => PIN_PICS[+d - 1]).join('')}` : ''}</p>` : ''}
         ${cloud.user ? `<div class="chips">${photoControls('kidpic','user')}${cloud.avatars[s.id] ? '<button class="pill" data-act="delpic">Remove photo</button>' : ''}</div>` : ''}</div></section>
         ${cloud.user ? `<form class="panel form" data-form="note"><h3 class="wide">Add a note for ${esc(s.name.split(' ')[0])}'s family</h3>
