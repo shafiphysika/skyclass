@@ -140,7 +140,7 @@
       const c=cls(), ids=Array.from({length:8},(_,i)=>'gb26-'+i),active=ids.every(id=>c.assign.some(a=>a.id===id))
       const panel=document.createElement('details')
       panel.className='panel'
-      panel.innerHTML='<summary>🍪 Cookie Escape · '+esc(c.name)+' · '+(active?'Results':'Activate')+'</summary><p><a href="/gingerbread">Open games</a> · One star for completion and one for 4/5 or higher. Adventure points stay separate.</p>'
+      panel.innerHTML='<summary>🍪 Cookie Escape · '+esc(c.name)+' · '+(active?'Results':'Activate')+'</summary><p><a href="/gingerbread">Open games</a> · <a href="/gingerbread-book">Download story + 16 games (PPTX)</a> · One star for completion and one for 4/5 or higher. Adventure points stay separate.</p>'
       const button=document.createElement('button')
       button.textContent=active?'Refresh results':'Activate for this class'
       const box=document.createElement('div');box.style.overflow='auto'

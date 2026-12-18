@@ -20,11 +20,11 @@ guest=true;user={student:{name:'Ginger',points:0},class:{name:'Demo'}};enter();r
 $('msg').textContent='Checking…';try{code=await rpc('sky_user_login',{p_user:$('uid').value.trim().toLowerCase(),p_pin:$('pin').value});if(!code)throw Error('Check your ID and PIN · 請確認帳號及密碼');user=await rpc('sky_family_view',{p_code:code});if(user?.access!=='student'||!user.assign.some(a=>a.id==='gb26-0'))throw Error('Ask your teacher to activate Cookie Escape · 請老師開啟遊戲');for(let n=0;n<8;n++){let v=user.homeResults?.['gb26-'+n]?.best||0;if(v)done[n]=v}enter()}catch(err){if($('msg'))$('msg').textContent=err.message}}}
 async function rpc(name,args){let {data,error}=await db.rpc(name,args);if(error)throw Error('Skyclass unavailable · 請檢查網路');return data}
 function demo(){guest=true;user={student:{name:'Practice',points:0},class:{name:'Demo'}};enter()}
-function enter(){hat=Number(localStorage.getItem(key()))||0;intro.play().catch(()=>{});let n=Number(url.get('m'));if(n>=1&&n<=8)start(n-1);else home()}
+function enter(){hat=Number(localStorage.getItem(key()))||0;intro.play().catch(()=>{});let n=Number(url.get('m'));if(n>=1&&n<=8)start(n-1);else if(url.get('bonus')&&earned())openRewards();else home()}
 function head(){return '<header>'+btn('🗺 Map','home()','mini')+esc(user.student.name)+' · '+esc(user.class.name)+' '+((guest?'Practice · ':'')+'★ '+total()+'/16')+btn('👤 Profile','profile()','mini')+btn(muted?'🔇':'🔊','mute(this)','mini')+btn('Exit','location.replace(location.pathname)','mini')+'</header>'}
 function mute(b){muted=!muted;intro.pause();voice.pause();b.textContent=muted?'🔇':'🔊'}
 function stop(){clearInterval(loop);voice.pause();run++;m=-1;busy=false;release();voice.pause();if(channel)db.removeChannel(channel);channel=null;game='';peer=0;mask=0;players={};mode=''}
-function home(){stop();ui.innerHTML=head()+'<h1>Cookie Escape</h1><small>Choose a mission · 選擇任務</small><article>'+names.map((s,n)=>btn('<b>'+icons[n]+'</b>'+ (n+1)+' · '+s+'<small>'+zh[n]+' · '+(done[n]>=160?'★ '+points(done[n])+'/2':Math.floor((done[n]||0)/32)+'/5')+'</small>','start('+n+')')).join('')+'</article>'}
+function home(){stop();ui.innerHTML=head()+'<h1>Cookie Escape</h1><small>Choose a mission · 選擇任務</small><article>'+names.map((s,n)=>btn('<b>'+icons[n]+'</b>'+ (n+1)+' · '+s+'<small>'+zh[n]+' · '+(done[n]>=160?'★ '+points(done[n])+'/2':Math.floor((done[n]||0)/32)+'/5')+'</small>','start('+n+')')).join('')+'</article>'+rewardButton()}
 function profile(){stop();ui.innerHTML=head()+'<section><h2>'+hats[hat]+' '+esc(user.student.name)+'</h2>Skyclass '+Number(user.student.points||0)+' · Cookie ★ '+total()+'/16 · 🪙 '+coins()+'<small>1 ★ Finish · 1 ★ Get 4/5 first try · 完成一分，答對四題再一分</small>'+hats.map((s,n)=>btn(n<=coins()/30?s:'🔒'+30*n,'wear('+n+')','mini')).join('')+'<table>'+names.map((s,n)=>{let v=done[n]||0;return '<tr><td>'+s+'</td><td>'+Array.from({length:5},(_,j)=>j>=Math.floor(v/32)?'○':v&(1<<j)?'✅':'❌').join(' ')+'</td><td>★ '+points(v)+'</td></tr>'}).join('')+'</table></section>'}
 function coins(){return bonus()+Object.values(done).reduce((s,n)=>s+10*count(n%32)+10*points(n),0)}
 function wear(n){if(n<=coins()/30){hat=n;localStorage.setItem(key(),n);profile()}}
@@ -50,7 +50,32 @@ async function record(b){voice.pause();if(rec?.state==='recording'){rec.stop();r
 async function finish(ok,correct){if(busy)return;busy=true;voice.pause();release();voice.pause();win=ok;tone(ok);narrate(ok?'good':'oops');if(ok)mask|=1<<i;let value=(i+1)*32+mask
 let d=document.createElement('dialog');ui.append(d);d.innerHTML='<b>'+(ok?'🎉':'💡')+'</b><h1>'+(ok?'Nice work!':'Keep going!')+'</h1>'+(ok?'答對了 · +10 🪙':'再加油 · '+correct)+'<p>'+hints[m*5+i]+'</p><output id=status></output>';d.showModal();d.oncancel=e=>e.preventDefault();if(game)broadcast('pull',{game,id:me,n:count(mask),end:i===4})
 async function save(){try{if(!guest&&!practice){$('status').textContent='Saving…';if(!await rpc('sky_family_play',{p_code:code,p_assign:'gb26-'+m,p_score:value,p_total:191}))throw Error()}if(!practice)done[m]=value;$('status').textContent=guest||practice?'Practice · 練習':'✓ Skyclass';let next=document.createElement('button');next.textContent=i===4?'Finish · 完成':'Next →';next.onclick=()=>{d.remove();arcade(ok,()=>{if(++i<5)question();else complete()})};d.append(next)}catch{$('status').textContent='Not saved · 尚未儲存';let b=document.createElement('button');b.textContent='Retry save';b.onclick=()=>{b.remove();save()};d.append(b)}}save()}
-function complete(){narrate('end');mode='end';ui.innerHTML=head()+'<aside></aside><section><h1>'+count(mask)+' / 5</h1>'+ (practice?'Practice':('★ '+points(done[m])+' / 2'))+'<p id=score></p>'+btn('My report','profile()')+btn('Map','home()')+'</section>';if(m===7)score()}
+function complete(){narrate('end');mode='end';ui.innerHTML=head()+'<aside></aside><section><h1>'+count(mask)+' / 5</h1>'+ (practice?'Practice':('★ '+points(done[m])+' / 2'))+'<p id=score></p>'+btn('My report','profile()')+btn('Map','home()')+rewardButton()+'</section>';if(m===7)score()}
+const rewardNames=['Gimkit','Story Steps','Blooket','Educaplay','Wayground','Cookie Pairs','Kahoot!','Baamboozle']
+const descriptions=['Practice · 複習挑戰','LearningApps · 故事排序','Cookie Chase · 餅乾追逐','Froggy Jumps · 青蛙跳','Story Detectives · 故事偵探','LearningApps · 中英配對','Costume Clues · 服裝線索','Teacher-led · 老師帶領分組賽']
+const completed=()=>rewardNames.filter((_,i)=>Number(done[i])>=160).length
+const earned=()=>!guest&&!!code&&completed()===8
+function rewardButton(){
+ if(earned())return '<div class="rewards">'+btn('🎁 8 bonus games · 挑戰獎勵','openRewards()')+'</div>'
+ return '<div class="rewards">🔒 '+(guest?'Sign in to unlock · 請登入學生帳號':'Bonus games · '+completed()+'/8 <small>Finish all eight missions · 完成八個任務即可解鎖</small>')+'</div>'
+}
+async function openRewards(){
+ if(!earned())return home()
+ stop()
+ const ticket=run
+ ui.innerHTML=head()+'<h1>🎁 Bonus games</h1><div id="rewardList" aria-live="polite">Checking your missions…</div>'
+ const pane=$('rewardList')
+ try{
+  const res=await fetch('/cookie-rewards',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code}),cache:'no-store'})
+  if(!res.ok)throw Error()
+  const {games}=await res.json()
+  if(ticket!==run||!pane.isConnected)return
+  if(games.length!==8)throw Error()
+  const focus=Number(url.get('bonus'))-1
+  pane.innerHTML='<small>All eight missions complete! · 八個任務全完成了！</small><article class="prizes">'+games.map((href,n)=>'<a href="'+href+'" target="_blank" rel="noopener noreferrer" class="'+(n===focus?'picked':'')+'">'+(n===focus?'⭐ ':'')+(n+1)+' · '+rewardNames[n]+'<small>'+descriptions[n]+'</small></a>').join('')+'</article><small>Bonus scores stay on each game site. · 加分遊戲成績保留在各遊戲網站。</small>'
+  pane.querySelector('.picked')?.focus()
+ }catch{if(ticket===run)pane.innerHTML='Could not verify progress · 無法確認進度 '+btn('Retry','openRewards()')}
+}
 login()
 const me=crypto.randomUUID(),world=$('world'),g=world.getContext('2d')
 let roster=[],pulls={},ends={},stage=0,last=-1,sparks=0,combo=0
