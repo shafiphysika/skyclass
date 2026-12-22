@@ -98,7 +98,7 @@
     if (Array.isArray(raw.sets)) s.sets = raw.sets.slice(0, 100).map(normalizeSet).filter(Boolean);
     if (Array.isArray(raw.packs)) s.packs = raw.packs.slice(0, 60).map(normalizePack).filter(Boolean);
     const setIds = new Set(s.sets.map(x => x.id)), packIds = new Set(s.packs.map(x => x.id));
-    for (const k of s.classes) { k.assign = k.assign.filter(a => a.pack ? packIds.has(a.pack) : (/^gb26-[0-7]$/.test(a.id)||setIds.has(a.setId))); for (const id of Object.keys(k.results)) if (!k.assign.some(a => a.id === id)) delete k.results[id]; }
+    for (const k of s.classes) { k.assign = k.assign.filter(a => a.pack ? packIds.has(a.pack) : (/^(?:gb26|eve26)-[0-7]$/.test(a.id)||setIds.has(a.setId))); for (const id of Object.keys(k.results)) if (!k.assign.some(a => a.id === id)) delete k.results[id]; }
     s.activeClass = s.classes.some(c => c.id === raw.activeClass) ? raw.activeClass : (s.classes[0] ? s.classes[0].id : null);
     return s;
   }
